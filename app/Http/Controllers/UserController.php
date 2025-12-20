@@ -20,8 +20,14 @@ class UserController extends Controller
             'address' => 'nullable|string',
             'birth_year' => 'nullable|string',
             'parent_id' => 'nullable|string',
-            'avatar' => 'nullable|string',
+            'avatar' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:1024',
         ]);
+
+        // Upload avatar jika ada
+        if ($request->hasFile('avatar')) {
+            $path = $request->file('avatar')->store('avatars', 'public');
+            $validated['avatar'] = $path; // simpan path ke DB
+        }
 
         $user = User::create($validated);
 
@@ -38,6 +44,7 @@ class UserController extends Controller
             'full_name' => 'required|string|max:255',
             'address' => 'nullable|string|max:255',
             'birth_year' => 'nullable|string',
+            'avatar'      => 'nullable|image|mimes:jpg,jpeg,png,webp|max:1024',
         ]);
 
         $parent = User::find($request->parent_id);
@@ -65,6 +72,12 @@ class UserController extends Controller
         // Buat family_tree_id baru untuk anak
         $newTreeId = $parentTree . '.' . ($lastChildNumber + 1);
 
+         // Handle upload avatar
+        $avatarPath = null;
+        if ($request->hasFile('avatar')) {
+            $avatarPath = $request->file('avatar')->store('avatars', 'public');
+        }
+
         // Simpan data anak baru
         $child = User::create([
             'parent_id' => $parent->user_id,
@@ -72,6 +85,7 @@ class UserController extends Controller
             'full_name' => $request->full_name,
             'address' => $request->address,
             'birth_year' => $request->birth_year,
+            'avatar'         => $avatarPath,
         ]);
 
         return response()->json([
