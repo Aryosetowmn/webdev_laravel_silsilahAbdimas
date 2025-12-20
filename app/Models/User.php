@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-// use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -21,18 +20,13 @@ class User extends Model
         'avatar',
     ];
 
-    // Relasi ke orang tua
-    public function parent() {
+    public function parent()
+    {
         return $this->belongsTo(User::class, 'parent_id');
     }
 
-    // Relasi ke pasangan
-    // public function pasangan() {
-    //     return $this->belongsTo(User::class, 'id_pasangan');
-    // }
-
-    // Relasi ke anak-anak
-    public function children() {
+    public function children()
+    {
         return $this->hasMany(User::class, 'parent_id');
     }
 }

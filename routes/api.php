@@ -4,14 +4,15 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\SpouseController;
+use Illuminate\Support\Facades\Storage;
 
-
-Route::get('/users', function () {return \App\Models\User::all();});
+Route::get('/users', function () {
+    return \App\Models\User::all(); });
 Route::post('/users', [UserController::class, 'store']);
 Route::post('/users/no-tree', [UserController::class, 'storeWithoutTree']);
 
 //EDIT PROFILE - HALAMAN 10
-Route::put('/user/update/{id}', [UserController::class, 'updateProfile']);
+Route::post('/user/update/{id}', [UserController::class, 'updateProfile']);
 
 //HALAMAN UNTUK LOGIN - HALAMAN 1
 Route::post('/users/login', [UserController::class, 'login']);
