@@ -2,7 +2,6 @@
 
 namespace Database\Seeders;
 
-// use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
 class DatabaseSeeder extends Seeder
@@ -12,11 +11,14 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // \App\Models\User::factory(10)->create();
+        if (! (bool) config('family_tree.private_seed.enabled')) {
+            $this->command?->warn(
+                'Private family seed dinonaktifkan. Atur FAMILY_PRIVATE_SEED_ENABLED=true hanya di .env lokal.'
+            );
 
-        // \App\Models\User::factory()->create([
-        //     'name' => 'Test User',
-        //     'email' => 'test@example.com',
-        // ]);
+            return;
+        }
+
+        $this->call(PrivateFamilyTreeSeeder::class);
     }
 }

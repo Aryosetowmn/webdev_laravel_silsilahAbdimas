@@ -168,11 +168,67 @@ php artisan migrate
 php artisan migrate:status
 ```
 
-Seeder saat ini tidak menyediakan dataset keluarga. Data asli tidak
-didistribusikan melalui repository dan hanya boleh diberikan melalui jalur
-internal yang disetujui.
+### 4. Import dataset development privat (opsional)
 
-### 4. Jalankan API
+Repository menyediakan importer dan seeder generik, tetapi **tidak menyimpan
+payload keluarga asli di Git**. Developer yang berwenang harus memperoleh file
+berikut melalui jalur internal tim:
+
+```text
+private-data/family-tree.json
+```
+
+Pastikan Git benar-benar mengabaikannya:
+
+```bash
+git check-ignore -v private-data/family-tree.json
+```
+
+Aktifkan hanya pada `.env` lokal:
+
+```dotenv
+FAMILY_PRIVATE_SEED_ENABLED=true
+FAMILY_PRIVATE_SEED_PATH=private-data/family-tree.json
+```
+
+Kemudian bersihkan cache konfigurasi dan jalankan seeder:
+
+```bash
+php artisan optimize:clear
+php artisan db:seed
+```
+
+Perintah eksplisit berikut memberikan hasil yang sama:
+
+```bash
+php artisan db:seed --class=PrivateFamilyTreeSeeder
+```
+
+Seeder hanya berjalan saat `APP_ENV=local`, memvalidasi seluruh payload sebelum
+menulis, membentuk `marriages` dan `parent_child_relations`, lalu menghitung ID
+teknis serta level melalui service backend. Payload yang sama aman dijalankan
+ulang; konflik dengan data manual dihentikan agar tidak tertimpa diam-diam.
+
+Contoh format sintetis tersedia di
+`database/seeders/examples/private-family-tree.example.json`. Test otomatis
+selalu memakai data sintetis dan tidak membaca payload privat.
+
+Untuk membuat ulang database development dari nol:
+
+```bash
+php artisan migrate:fresh --seed
+```
+
+> [!CAUTION]
+> `migrate:fresh` menghapus seluruh tabel dan data pada database aktif. Jalankan
+> hanya pada database lokal yang memang boleh dihapus setelah memastikan
+> konfigurasi `DB_*` mengarah ke target yang benar.
+
+Seeder hanya menyediakan identitas NIT. Password tidak disimpan di dataset.
+Login menggunakan salah satu NIT hasil seed dan nilai lokal
+`FAMILY_LOGIN_PASSWORD`.
+
+### 5. Jalankan API
 
 ```bash
 php artisan serve
@@ -190,7 +246,7 @@ Periksa route yang aktif:
 php artisan route:list --path=api --except-vendor
 ```
 
-### 5. Asset frontend opsional
+### 6. Asset frontend opsional
 
 API tidak membutuhkan Vite agar dapat berjalan. Jika halaman atau asset bawaan
 Laravel juga dikembangkan:
@@ -216,6 +272,7 @@ Postman collection, atau pesan tim:
 | Aplikasi | `APP_NAME`, `APP_ENV`, `APP_KEY`, `APP_DEBUG`, `APP_URL` | `APP_KEY` wajib unik per lingkungan. |
 | Database | `DB_CONNECTION`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` | Credential tidak boleh di-commit. |
 | Login kompatibilitas | `FAMILY_LOGIN_PASSWORD` | Shared secret sementara; wajib berbeda per lingkungan dan tidak boleh di-commit. |
+| Seeder privat | `FAMILY_PRIVATE_SEED_ENABLED`, `FAMILY_PRIVATE_SEED_PATH` | Aktifkan hanya di local; payload wajib berada di `private-data/`. |
 | Logging | `LOG_CHANNEL`, `LOG_LEVEL` | Hindari payload keluarga pada log. |
 | Penyimpanan | `FILESYSTEM_DISK` | Sesuaikan dengan lingkungan. |
 | Runtime | `CACHE_DRIVER`, `QUEUE_CONNECTION`, `SESSION_DRIVER` | Gunakan driver yang tersedia. |
@@ -290,7 +347,8 @@ token, cookie, maupun saved response yang berisi data keluarga nyata.
 ## Test dan quality check
 
 Test dikonfigurasi menggunakan SQLite in-memory melalui `phpunit.xml`, sehingga
-tidak memakai database MySQL dari `.env`.
+tidak memakai database MySQL dari `.env`. Test importer menggunakan payload
+sintetis dan tidak pernah membuka `private-data/family-tree.json`.
 
 ```bash
 php artisan test
@@ -365,15 +423,16 @@ app/
 |-- Console/Commands/              Command audit dan repair
 |-- Http/Controllers/              Handler endpoint API
 |-- Models/                        Model domain
-`-- Services/                      Builder tree, pembentuk ID, dan repair service
+`-- Services/                      Builder tree, pembentuk ID, importer, dan repair
 
 database/
 |-- factories/                     Fixture model untuk test
 |-- migrations/                    Skema, backfill, dan database invariant
-`-- seeders/                       Seeder; belum berisi dataset keluarga
+`-- seeders/                       Loader privat dan contoh payload sintetis
 
 docs/                              Dokumentasi kontrak API
 postman/                           Postman collection yang disanitasi
+private-data/                      Payload lokal; di-ignore dan tidak didistribusikan
 routes/api.php                     Route canonical dan kompatibilitas
 tests/Feature/                     Test kontrak API, mutation, migration, dan repair
 tests/Support/                     Builder fixture test
@@ -396,6 +455,7 @@ Jangan commit:
 - file upload dan avatar;
 - PDF atau dokumen sumber keluarga;
 - Postman environment dan saved response nyata;
+- payload `private-data/family-tree.json` atau salinannya;
 - fixture, screenshot, atau contoh dokumentasi yang memakai data asli.
 
 Gunakan data sintetis untuk test, dokumentasi, issue, dan pull request. Backup
@@ -464,6 +524,10 @@ Sebelum deployment publik, minimal selesaikan:
 | Koneksi database ditolak | Periksa host, port, nama database, user, password, dan grant di `.env`. |
 | `could not find driver` saat API | Aktifkan driver `pdo_mysql`. |
 | `could not find driver` saat test | Aktifkan driver `pdo_sqlite`. |
+| Seeder mengatakan dinonaktifkan | Atur `FAMILY_PRIVATE_SEED_ENABLED=true` hanya di `.env` lokal, lalu jalankan `optimize:clear`. |
+| File private seed tidak ditemukan | Minta payload melalui jalur internal dan letakkan di path `FAMILY_PRIVATE_SEED_PATH`. |
+| Seeder menolak environment | Pastikan `APP_ENV=local`; payload asli sengaja ditolak di staging/production. |
+| Seeder mendeteksi konflik | Gunakan database development baru atau tinjau record manual; jangan paksa overwrite. |
 | Endpoint menghasilkan 404 | Pastikan memakai prefix `/api` dan periksa `route:list`. |
 | Response 422 | Periksa validasi payload dan jangan mengirim field struktural. |
 | Delete menghasilkan 409 | Record masih mempunyai relasi yang harus dikoreksi lebih dahulu. |

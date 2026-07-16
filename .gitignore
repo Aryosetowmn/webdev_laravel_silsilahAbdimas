@@ -33,6 +33,7 @@ id_ed25519
 /storage/app/exports/
 /storage/app/imports/
 /private-data/
+/database/seeders/private/
 *.sql
 *.sql.gz
 *.dump

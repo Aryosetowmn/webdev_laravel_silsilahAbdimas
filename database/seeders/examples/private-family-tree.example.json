@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "source": "pdf_private_seed",
+  "verification_status": "needs_review",
+  "roots": [
+    {
+      "family_tree_id": "9",
+      "nit": "NIT-SYNTHETIC-ROOT",
+      "full_name": "Synthetic Root",
+      "address": null,
+      "birth_year": null,
+      "source_page": "example",
+      "marriages": [
+        {
+          "marriage_order": 1,
+          "source_page": "example",
+          "spouse": {
+            "full_name": "Synthetic Root Spouse",
+            "address": null,
+            "birth_year": null,
+            "source_page": "example"
+          },
+          "children": [
+            {
+              "child_order": 1,
+              "nit": "NIT-SYNTHETIC-CHILD",
+              "full_name": "Synthetic Child",
+              "address": null,
+              "birth_year": null,
+              "source_page": "example",
+              "marriages": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
