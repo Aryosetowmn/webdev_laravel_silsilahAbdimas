@@ -1,19 +1,79 @@
+# Environment files and local credentials
+.env
+.env.*
+!.env.example
+.envrc
+/.direnv/
+auth.json
+credentials.json
+credentials.*.json
+secrets.json
+secrets.*.json
+service-account*.json
+.npmrc
+
+# Private keys and signing material
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.crt
+*.cer
+*.csr
+*.ovpn
+id_rsa
+id_ed25519
+
+# Family data, database dumps, imports, exports, and source documents
+/database/exports/
+/database/backups/
+/storage/app/backups/
+/storage/app/exports/
+/storage/app/imports/
+/private-data/
+*.sql
+*.sql.gz
+*.dump
+*.dump.gz
+*.bak
+*.sqlite
+*.sqlite3
+*.db
+*.xlsx
+*.xls
+*.csv
+*.pdf
+*.log
+
+# Postman environments may contain passwords or tokens. Collections remain tracked.
+*.postman_environment.json
+*.postman_globals.json
+/postman/environments/
+/.postman/
+
+# Laravel/PHP runtime files
 /.phpunit.cache
-/node_modules
-/public/build
-/public/hot
+.phpunit.result.cache
 /public/storage
 /storage/*.key
 /vendor
-.env
-.env.backup
-.env.production
-.phpunit.result.cache
-Homestead.json
-Homestead.yaml
-auth.json
+
+# Frontend build and package-manager artifacts
+/node_modules
+/public/build
+/public/hot
 npm-debug.log
 yarn-error.log
+
+# Local development tools
+Homestead.json
+Homestead.yaml
 /.fleet
 /.idea
 /.vscode
+
+# Operating-system files
+.DS_Store
+Thumbs.db

@@ -13,10 +13,10 @@ class Spouse extends Model
 
     protected $fillable = [
         'primary_child_id',
-        'related_user_id'
+        'related_user_id',
     ];
 
-        // Relasi ke user utama
+    // Relasi ke user utama
     public function primaryUser()
     {
         return $this->belongsTo(User::class, 'primary_child_id', 'user_id');
@@ -42,7 +42,7 @@ class Spouse extends Model
         // Cek apakah user utama punya id_silsilah
         if (empty($primaryUser->id_silsilah)) {
             return response()->json([
-                'message' => 'User utama (primary_child_id) harus memiliki id_silsilah!'
+                'message' => 'User utama (primary_child_id) harus memiliki id_silsilah!',
             ], 422);
         }
 
@@ -60,7 +60,7 @@ class Spouse extends Model
         if ($existing) {
             return response()->json([
                 'message' => 'Pasangan sudah terdaftar!',
-                'data' => $existing
+                'data' => $existing,
             ], 409);
         }
 
@@ -69,7 +69,7 @@ class Spouse extends Model
 
         return response()->json([
             'message' => 'Pasangan berhasil ditambahkan!',
-            'data' => $pasangan
+            'data' => $pasangan,
         ]);
     }
 }
