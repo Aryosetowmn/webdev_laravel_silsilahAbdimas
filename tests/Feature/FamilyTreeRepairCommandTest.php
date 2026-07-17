@@ -163,11 +163,13 @@ class FamilyTreeRepairCommandTest extends TestCase
             'level' => 3,
         ]);
 
-        $this->getJson('/api/family-tree/1.1.1.1')
+        $this->authenticateAs($firstCousin);
+
+        $this->getJson('/api/family-tree')
             ->assertOk()
-            ->assertJsonPath('marriages.0.spouse.user_id', $secondCousin->user_id)
-            ->assertJsonPath('marriages.0.spouse.family_tree_id', '1.1.1.1.0.1')
-            ->assertJsonPath('marriages.0.spouse.level', 3);
+            ->assertJsonPath('data.marriages.0.spouse.user_id', $secondCousin->user_id)
+            ->assertJsonPath('data.marriages.0.spouse.family_tree_id', '1.1.1.1.0.1')
+            ->assertJsonPath('data.marriages.0.spouse.level', 3);
     }
 
     public function test_repair_blocks_inverse_marriages_and_testing_sources(): void

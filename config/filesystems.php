@@ -39,9 +39,12 @@ return [
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),
-            'url' => env('APP_URL').'/storage',
+            'url' => rtrim((string) env(
+                'FILESYSTEM_PUBLIC_URL',
+                rtrim((string) env('APP_URL'), '/').'/storage'
+            ), '/'),
             'visibility' => 'public',
-            'throw' => false,
+            'throw' => true,
         ],
 
         's3' => [

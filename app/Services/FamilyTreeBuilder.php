@@ -172,6 +172,8 @@ class FamilyTreeBuilder
             'full_name' => $person->full_name,
             'address' => $person->address,
             'birth_year' => $person->birth_year,
+            'avatar' => $person->avatar,
+            'avatar_url' => $person->avatar_url,
         ];
     }
 
@@ -184,6 +186,8 @@ class FamilyTreeBuilder
             'full_name' => $spouse->full_name,
             'address' => $spouse->address,
             'birth_year' => $spouse->birth_year,
+            'avatar' => $spouse->avatar,
+            'avatar_url' => $spouse->avatar_url,
         ];
     }
 }

@@ -3,17 +3,23 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Support\Facades\Storage;
+use Laravel\Sanctum\HasApiTokens;
 
-class User extends Model
+class User extends Authenticatable
 {
-    use HasFactory;
+    use HasApiTokens, HasFactory;
 
     protected $primaryKey = 'user_id';
+
+    protected $appends = [
+        'avatar_url',
+    ];
 
     protected $fillable = [
         'family_tree_id',
@@ -40,6 +46,19 @@ class User extends Model
         'level' => 'integer',
         'is_family_member' => 'boolean',
     ];
+
+    public function getAvatarUrlAttribute(): ?string
+    {
+        if ($this->avatar === null || trim((string) $this->avatar) === '') {
+            return null;
+        }
+
+        if (preg_match('#^https?://#i', $this->avatar) === 1) {
+            return $this->avatar;
+        }
+
+        return Storage::disk(config('family_tree.avatar.disk'))->url($this->avatar);
+    }
 
     public function parent(): BelongsTo
     {

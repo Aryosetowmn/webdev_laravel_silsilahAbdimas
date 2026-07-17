@@ -5,32 +5,42 @@ namespace App\Http\Controllers;
 use App\Models\Marriage;
 use App\Models\ParentChildRelation;
 use App\Models\User;
+use App\Services\AvatarStorageService;
+use App\Services\FamilyAccessService;
 use App\Services\FamilyTreeIdService;
 use App\Services\FamilyTreeRepairService;
+use App\Support\PersonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
-class SpouseController extends Controller
+class MarriageController extends Controller
 {
-    public function index(int $userId)
+    public function __construct(
+        private readonly AvatarStorageService $avatars,
+        private readonly FamilyAccessService $familyAccess,
+        private readonly PersonResponse $people
+    ) {}
+
+    public function index(Request $request, int $memberId)
     {
-        $user = User::findOrFail($userId);
+        $member = User::findOrFail($memberId);
+        $this->familyAccess->authorize($request->user(), $member);
 
         return response()->json([
             'message' => 'Daftar pernikahan anggota keluarga',
-            'data' => $user->marriages()
-                ->with(['spouse', 'childRelations.child'])
+            'data' => $member->marriages()
+                ->with(['member', 'spouse', 'childRelations.child'])
                 ->get()
                 ->map(fn (Marriage $marriage) => $this->marriageResponse($marriage))
                 ->all(),
         ]);
     }
 
-    public function show(int $id)
+    public function show(Request $request, int $id)
     {
         $marriage = Marriage::with(['member', 'spouse', 'childRelations.child'])->findOrFail($id);
+        $this->familyAccess->authorize($request->user(), $marriage->member);
 
         return response()->json([
             'message' => 'Detail pernikahan',
@@ -38,32 +48,36 @@ class SpouseController extends Controller
         ]);
     }
 
-    public function store(Request $request, FamilyTreeIdService $idService)
+    public function store(Request $request, int $memberId, FamilyTreeIdService $idService)
     {
+        $member = User::findOrFail($memberId);
+        $this->familyAccess->authorize($request->user(), $member);
+
         $validated = $request->validate([
-            'member_id' => ['nullable', 'required_without_all:person_user_id,primary_child_id', 'integer', 'exists:users,user_id'],
-            'person_user_id' => ['nullable', 'required_without_all:member_id,primary_child_id', 'integer', 'exists:users,user_id'],
-            'primary_child_id' => ['nullable', 'required_without_all:member_id,person_user_id', 'integer', 'exists:users,user_id'],
-            'spouse_id' => ['nullable', 'integer', 'exists:users,user_id'],
-            'spouse_user_id' => ['nullable', 'integer', 'exists:users,user_id'],
-            'related_user_id' => ['nullable', 'integer', 'exists:users,user_id'],
+            'member_id' => ['missing'],
+            'person_user_id' => ['missing'],
+            'primary_child_id' => ['missing'],
+            'user_id' => ['missing'],
+            'actor_id' => ['missing'],
+            'authenticated_member_id' => ['missing'],
+            'spouse_id' => ['nullable', 'integer'],
+            'spouse_user_id' => ['missing'],
+            'related_user_id' => ['missing'],
             'spouse_unknown' => ['sometimes', 'boolean'],
             'spouse' => ['nullable', 'array'],
             'spouse.full_name' => ['nullable', 'string', 'max:255'],
             'spouse.address' => ['nullable', 'string', 'max:255'],
             'spouse.birth_year' => ['nullable', 'digits:4'],
+            'spouse.nit' => ['missing'],
+            'spouse.family_tree_id' => ['missing'],
+            'spouse.level' => ['missing'],
+            'spouse.avatar' => ['missing'],
+            'spouse.remove_avatar' => ['missing'],
         ]);
 
-        $memberId = (int) $this->resolveSingleId(
-            $validated,
-            ['member_id', 'person_user_id', 'primary_child_id'],
-            'member_id'
-        );
-        $spouseId = $this->resolveSingleId(
-            $validated,
-            ['spouse_id', 'spouse_user_id', 'related_user_id'],
-            'spouse_id'
-        );
+        $spouseId = array_key_exists('spouse_id', $validated) && $validated['spouse_id'] !== null
+            ? (int) $validated['spouse_id']
+            : null;
         $spouseData = $validated['spouse'] ?? [];
         $spouseUnknown = (bool) ($validated['spouse_unknown'] ?? false);
         $hasInlineSpouse = ! empty($spouseData['full_name']);
@@ -100,7 +114,12 @@ class SpouseController extends Controller
             $spouse = null;
 
             if ($spouseId !== null) {
-                $spouse = User::query()->lockForUpdate()->findOrFail((int) $spouseId);
+                $spouse = User::query()->lockForUpdate()->find((int) $spouseId);
+                if (! $spouse) {
+                    throw ValidationException::withMessages([
+                        'spouse_id' => 'Data pasangan eksternal tidak tersedia untuk ditautkan.',
+                    ]);
+                }
                 $this->assertEligibleSpouse($member, $spouse);
 
                 if (! $spouse->is_family_member) {
@@ -115,7 +134,7 @@ class SpouseController extends Controller
                     'level' => $member->level,
                     'is_family_member' => false,
                     'full_name' => $spouseData['full_name'],
-                    'address' => $spouseData['address'] ?? $member->address,
+                    'address' => $spouseData['address'] ?? null,
                     'birth_year' => $spouseData['birth_year'] ?? null,
                     'source' => 'user_input',
                     'verification_status' => 'unverified',
@@ -141,14 +160,26 @@ class SpouseController extends Controller
 
     public function update(Request $request, int $id, FamilyTreeIdService $idService)
     {
+        $authorizationMarriage = Marriage::with('member')->findOrFail($id);
+        $this->familyAccess->authorize($request->user(), $authorizationMarriage->member);
+
         $validated = $request->validate([
-            'spouse_id' => ['nullable', 'integer', 'exists:users,user_id'],
+            'spouse_id' => ['nullable', 'integer'],
             'spouse' => ['nullable', 'array'],
-            'spouse.full_name' => ['sometimes', 'string', 'max:255'],
-            'spouse.address' => ['nullable', 'string', 'max:255'],
-            'spouse.birth_year' => ['nullable', 'digits:4'],
-            'member_id' => ['prohibited'],
-            'marriage_order' => ['prohibited'],
+            'spouse.full_name' => ['sometimes', 'required', 'string', 'max:255'],
+            'spouse.address' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'spouse.birth_year' => ['sometimes', 'nullable', 'digits:4'],
+            'spouse.avatar' => ['missing'],
+            'spouse.remove_avatar' => ['missing'],
+            'member_id' => ['missing'],
+            'person_user_id' => ['missing'],
+            'primary_child_id' => ['missing'],
+            'spouse_user_id' => ['missing'],
+            'related_user_id' => ['missing'],
+            'user_id' => ['missing'],
+            'actor_id' => ['missing'],
+            'authenticated_member_id' => ['missing'],
+            'marriage_order' => ['missing'],
         ]);
 
         $hasSpouseId = array_key_exists('spouse_id', $validated) && $validated['spouse_id'] !== null;
@@ -167,7 +198,12 @@ class SpouseController extends Controller
                 : User::query()->lockForUpdate()->findOrFail($marriage->spouse_id);
 
             if ($hasSpouseId) {
-                $candidate = User::query()->lockForUpdate()->findOrFail((int) $validated['spouse_id']);
+                $candidate = User::query()->lockForUpdate()->find((int) $validated['spouse_id']);
+                if (! $candidate) {
+                    throw ValidationException::withMessages([
+                        'spouse_id' => 'Data pasangan eksternal tidak tersedia untuk ditautkan.',
+                    ]);
+                }
                 if ($currentSpouse && $currentSpouse->user_id !== $candidate->user_id) {
                     throw ValidationException::withMessages([
                         'spouse_id' => 'Pasangan yang sudah terhubung tidak dapat diganti langsung. Hapus pernikahan kosong atau lakukan kurasi relasi.',
@@ -214,7 +250,7 @@ class SpouseController extends Controller
                         'level' => $member->level,
                         'is_family_member' => false,
                         'full_name' => $spouseData['full_name'],
-                        'address' => $spouseData['address'] ?? $member->address,
+                        'address' => $spouseData['address'] ?? null,
                         'birth_year' => $spouseData['birth_year'] ?? null,
                         'source' => 'user_input',
                         'verification_status' => 'unverified',
@@ -236,8 +272,11 @@ class SpouseController extends Controller
         ]);
     }
 
-    public function destroy(int $id, FamilyTreeRepairService $repair)
+    public function destroy(Request $request, int $id, FamilyTreeRepairService $repair)
     {
+        $authorizationMarriage = Marriage::with('member')->findOrFail($id);
+        $this->familyAccess->authorize($request->user(), $authorizationMarriage->member);
+
         $result = DB::transaction(function () use ($id, $repair) {
             $marriage = Marriage::query()->lockForUpdate()->findOrFail($id);
             if (ParentChildRelation::where('marriage_id', $marriage->marriage_id)->exists()) {
@@ -245,11 +284,14 @@ class SpouseController extends Controller
             }
 
             $memberId = (int) $marriage->member_id;
-            $spouse = $marriage->spouse;
+            $spouse = $marriage->spouse_id === null
+                ? null
+                : User::query()->lockForUpdate()->find($marriage->spouse_id);
             $avatar = null;
             $marriage->delete();
             if ($spouse && ! $spouse->is_family_member && ! $this->personIsStructurallyReferenced($spouse)) {
                 $avatar = $spouse->avatar;
+                $spouse->tokens()->delete();
                 $spouse->delete();
             }
 
@@ -269,7 +311,7 @@ class SpouseController extends Controller
         }
 
         if ($result['avatar']) {
-            Storage::disk('public')->delete($result['avatar']);
+            $this->avatars->delete($result['avatar']);
         }
 
         return response()->json(['message' => 'Pernikahan berhasil dihapus']);
@@ -277,9 +319,9 @@ class SpouseController extends Controller
 
     private function assertEligibleSpouse(User $member, User $spouse, ?int $ignoreMarriageId = null): void
     {
-        if ($spouse->is_family_member) {
+        if ($spouse->is_family_member || $spouse->legacy_family_tree_id !== null) {
             throw ValidationException::withMessages([
-                'spouse_id' => 'Anggota inti tidak dapat dijadikan pasangan melalui API umum; relasi internal harus diverifikasi kurator.',
+                'spouse_id' => 'Hanya record pasangan eksternal tanpa NIT yang dapat ditautkan.',
             ]);
         }
         if ($member->user_id === $spouse->user_id) {
@@ -291,6 +333,15 @@ class SpouseController extends Controller
         if ($this->areAncestorAndDescendant($member->user_id, $spouse->user_id)) {
             throw ValidationException::withMessages([
                 'spouse_id' => 'Relasi leluhur dan keturunan tidak dapat dicatat sebagai pasangan.',
+            ]);
+        }
+
+        $hasCoreStructure = Marriage::where('member_id', $spouse->user_id)->exists()
+            || ParentChildRelation::where('parent_id', $spouse->user_id)->exists()
+            || ParentChildRelation::where('child_id', $spouse->user_id)->exists();
+        if ($hasCoreStructure) {
+            throw ValidationException::withMessages([
+                'spouse_id' => 'Record pasangan sudah mempunyai relasi struktur keluarga lain.',
             ]);
         }
 
@@ -352,11 +403,11 @@ class SpouseController extends Controller
             'marriage_id' => $marriage->marriage_id,
             'member_id' => $marriage->member_id,
             'marriage_order' => $marriage->marriage_order,
-            'member' => $this->personResponse($marriage->member),
-            'spouse' => $marriage->spouse ? $this->personResponse($marriage->spouse) : null,
+            'member' => $this->people->present($marriage->member),
+            'spouse' => $this->people->presentNullable($marriage->spouse),
             'children' => $marriage->childRelations
                 ->map(fn (ParentChildRelation $relation) => array_merge(
-                    $this->personResponse($relation->child) ?? [],
+                    $this->people->present($relation->child),
                     [
                         'relation_id' => $relation->id,
                         'child_order' => $relation->child_order,
@@ -366,28 +417,6 @@ class SpouseController extends Controller
             'source' => $marriage->source,
             'source_page' => $marriage->source_page,
             'verification_status' => $marriage->verification_status,
-        ];
-    }
-
-    private function personResponse(?User $person): ?array
-    {
-        if (! $person) {
-            return null;
-        }
-
-        return [
-            'user_id' => $person->user_id,
-            'family_tree_id' => $person->family_tree_id,
-            'nit' => $person->legacy_family_tree_id,
-            'level' => $person->level,
-            'full_name' => $person->full_name,
-            'address' => $person->address,
-            'birth_year' => $person->birth_year,
-            'avatar' => $person->avatar,
-            'source' => $person->source,
-            'source_page' => $person->source_page,
-            'source_notes' => $person->source_notes,
-            'verification_status' => $person->verification_status,
         ];
     }
 
@@ -423,22 +452,5 @@ class SpouseController extends Controller
         }
 
         return false;
-    }
-
-    private function resolveSingleId(array $validated, array $keys, string $errorField): ?int
-    {
-        $values = collect($keys)
-            ->filter(fn (string $key) => array_key_exists($key, $validated) && $validated[$key] !== null)
-            ->map(fn (string $key) => (int) $validated[$key])
-            ->unique()
-            ->values();
-
-        if ($values->count() > 1) {
-            throw ValidationException::withMessages([
-                $errorField => 'Field alias yang dikirim harus menunjuk user yang sama.',
-            ]);
-        }
-
-        return $values->first();
     }
 }

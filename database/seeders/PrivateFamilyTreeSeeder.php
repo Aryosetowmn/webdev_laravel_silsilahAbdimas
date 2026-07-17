@@ -13,15 +13,15 @@ class PrivateFamilyTreeSeeder extends Seeder
 
     public function run(FamilyTreeDatasetImporter $importer): void
     {
-        if (! app()->environment('local')) {
+        if (strtolower(trim((string) config('family_tree.seed_mode', 'none'))) !== 'private') {
             throw new RuntimeException(
-                'Private family seed hanya boleh dijalankan pada APP_ENV=local.'
+                'Private family seed hanya dapat dijalankan saat FAMILY_SEED_MODE=private.'
             );
         }
 
-        if (! (bool) config('family_tree.private_seed.enabled')) {
+        if (! app()->environment('local')) {
             throw new RuntimeException(
-                'Private family seed belum diaktifkan melalui FAMILY_PRIVATE_SEED_ENABLED=true.'
+                'Private family seed hanya boleh dijalankan pada APP_ENV=local.'
             );
         }
 

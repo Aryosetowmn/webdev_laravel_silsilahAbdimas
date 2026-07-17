@@ -59,59 +59,88 @@ class FamilyTreeApiTest extends TestCase
         ]);
         $this->createParentChildRelationFixture($firstChild, $grandchild, $firstChildMarriage, 1);
 
-        $this->getJson('/api/users/tree/1')
+        $this->authenticateAs($rootMember);
+
+        $this->getJson('/api/family-tree')
             ->assertOk()
             ->assertExactJson([
-                'user_id' => $rootMember->user_id,
-                'family_tree_id' => '1',
-                'level' => 1,
-                'full_name' => 'Fixture Root',
-                'address' => 'Alamat Fixture Cabang A',
-                'birth_year' => null,
-                'marriages' => [[
-                    'marriage_id' => $rootMarriage->marriage_id,
-                    'marriage_order' => 1,
-                    'spouse' => [
-                        'user_id' => $rootSpouse->user_id,
-                        'family_tree_id' => '1.0.1',
-                        'level' => 1,
-                        'full_name' => 'Fixture Root Spouse',
-                        'address' => 'Alamat Fixture Cabang A',
-                        'birth_year' => null,
-                    ],
-                    'children' => [[
-                        'user_id' => $firstChild->user_id,
-                        'family_tree_id' => '1.1',
-                        'level' => 2,
-                        'child_order' => 1,
-                        'full_name' => 'Fixture First Child',
-                        'address' => 'Alamat Fixture Cabang B',
-                        'birth_year' => null,
-                        'marriages' => [[
-                            'marriage_id' => $firstChildMarriage->marriage_id,
-                            'marriage_order' => 1,
-                            'spouse' => [
-                                'user_id' => $firstChildSpouse->user_id,
-                                'family_tree_id' => '1.1.0.1',
-                                'level' => 2,
-                                'full_name' => 'Fixture Child Spouse',
-                                'address' => 'Alamat Fixture Cabang B',
-                                'birth_year' => null,
-                            ],
-                            'children' => [[
-                                'user_id' => $grandchild->user_id,
-                                'family_tree_id' => '1.1.1.1',
-                                'level' => 3,
-                                'child_order' => 1,
-                                'full_name' => 'Fixture Grandchild',
-                                'address' => 'Alamat Fixture Cabang B',
-                                'birth_year' => '1907',
-                                'marriages' => [],
+                'message' => 'Silsilah berdasarkan anggota yang sedang login',
+                'data' => [
+                    'user_id' => $rootMember->user_id,
+                    'family_tree_id' => '1',
+                    'level' => 1,
+                    'full_name' => 'Fixture Root',
+                    'address' => 'Alamat Fixture Cabang A',
+                    'birth_year' => null,
+                    'avatar' => null,
+                    'avatar_url' => null,
+                    'marriages' => [[
+                        'marriage_id' => $rootMarriage->marriage_id,
+                        'marriage_order' => 1,
+                        'spouse' => [
+                            'user_id' => $rootSpouse->user_id,
+                            'family_tree_id' => '1.0.1',
+                            'level' => 1,
+                            'full_name' => 'Fixture Root Spouse',
+                            'address' => 'Alamat Fixture Cabang A',
+                            'birth_year' => null,
+                            'avatar' => null,
+                            'avatar_url' => null,
+                        ],
+                        'children' => [[
+                            'user_id' => $firstChild->user_id,
+                            'family_tree_id' => '1.1',
+                            'level' => 2,
+                            'child_order' => 1,
+                            'full_name' => 'Fixture First Child',
+                            'address' => 'Alamat Fixture Cabang B',
+                            'birth_year' => null,
+                            'avatar' => null,
+                            'avatar_url' => null,
+                            'marriages' => [[
+                                'marriage_id' => $firstChildMarriage->marriage_id,
+                                'marriage_order' => 1,
+                                'spouse' => [
+                                    'user_id' => $firstChildSpouse->user_id,
+                                    'family_tree_id' => '1.1.0.1',
+                                    'level' => 2,
+                                    'full_name' => 'Fixture Child Spouse',
+                                    'address' => 'Alamat Fixture Cabang B',
+                                    'birth_year' => null,
+                                    'avatar' => null,
+                                    'avatar_url' => null,
+                                ],
+                                'children' => [[
+                                    'user_id' => $grandchild->user_id,
+                                    'family_tree_id' => '1.1.1.1',
+                                    'level' => 3,
+                                    'child_order' => 1,
+                                    'full_name' => 'Fixture Grandchild',
+                                    'address' => 'Alamat Fixture Cabang B',
+                                    'birth_year' => '1907',
+                                    'avatar' => null,
+                                    'avatar_url' => null,
+                                    'marriages' => [],
+                                ]],
                             ]],
                         ]],
                     ]],
-                ]],
+                ],
+                'meta' => [
+                    'authenticated_member_id' => $rootMember->user_id,
+                    'subtree_root_id' => $rootMember->user_id,
+                ],
             ]);
+
+        $this->authenticateAs($firstChild);
+
+        $this->getJson('/api/family-tree')
+            ->assertOk()
+            ->assertJsonPath('data.user_id', $firstChild->user_id)
+            ->assertJsonPath('data.marriages.0.children.0.user_id', $grandchild->user_id)
+            ->assertJsonPath('meta.authenticated_member_id', $firstChild->user_id)
+            ->assertJsonPath('meta.subtree_root_id', $firstChild->user_id)
+            ->assertJsonMissing(['user_id' => $rootMember->user_id]);
     }
 
     public function test_multiple_marriages_and_children_are_grouped_and_sorted_by_explicit_orders(): void
@@ -138,24 +167,28 @@ class FamilyTreeApiTest extends TestCase
         $m1c1 = $this->createChild('9.1.1.1', '9.1.1', 'ANAK PERTAMA DARI PASANGAN PERTAMA', '1975');
         $this->createParentChildRelationFixture($member, $m1c1, $firstMarriage, 1);
 
-        $response = $this->getJson('/api/users/tree/9.1')->assertOk();
+        $this->authenticateAs($member);
 
-        $response->assertJsonPath('marriages.0.marriage_id', $firstMarriage->marriage_id);
-        $response->assertJsonPath('marriages.0.marriage_order', 1);
-        $response->assertJsonPath('marriages.0.spouse.family_tree_id', '9.1.0.1');
-        $response->assertJsonPath('marriages.0.spouse.level', 2);
-        $response->assertJsonPath('marriages.0.children.0.family_tree_id', '9.1.1.1');
-        $response->assertJsonPath('marriages.0.children.0.child_order', 1);
-        $response->assertJsonPath('marriages.0.children.1.family_tree_id', '9.1.1.2');
-        $response->assertJsonPath('marriages.0.children.1.child_order', 2);
-        $response->assertJsonPath('marriages.1.marriage_id', $secondMarriage->marriage_id);
-        $response->assertJsonPath('marriages.1.marriage_order', 2);
-        $response->assertJsonPath('marriages.1.spouse.family_tree_id', '9.1.0.2');
-        $response->assertJsonPath('marriages.1.spouse.level', 2);
-        $response->assertJsonPath('marriages.1.children.0.family_tree_id', '9.1.2.1');
-        $response->assertJsonPath('marriages.1.children.0.child_order', 1);
-        $response->assertJsonPath('marriages.1.children.1.family_tree_id', '9.1.2.2');
-        $response->assertJsonPath('marriages.1.children.1.child_order', 2);
+        $response = $this->getJson('/api/family-tree')->assertOk();
+
+        $response->assertJsonPath('data.marriages.0.marriage_id', $firstMarriage->marriage_id);
+        $response->assertJsonPath('data.marriages.0.marriage_order', 1);
+        $response->assertJsonPath('data.marriages.0.spouse.family_tree_id', '9.1.0.1');
+        $response->assertJsonPath('data.marriages.0.spouse.level', 2);
+        $response->assertJsonPath('data.marriages.0.children.0.family_tree_id', '9.1.1.1');
+        $response->assertJsonPath('data.marriages.0.children.0.child_order', 1);
+        $response->assertJsonPath('data.marriages.0.children.1.family_tree_id', '9.1.1.2');
+        $response->assertJsonPath('data.marriages.0.children.1.child_order', 2);
+        $response->assertJsonPath('data.marriages.1.marriage_id', $secondMarriage->marriage_id);
+        $response->assertJsonPath('data.marriages.1.marriage_order', 2);
+        $response->assertJsonPath('data.marriages.1.spouse.family_tree_id', '9.1.0.2');
+        $response->assertJsonPath('data.marriages.1.spouse.level', 2);
+        $response->assertJsonPath('data.marriages.1.children.0.family_tree_id', '9.1.2.1');
+        $response->assertJsonPath('data.marriages.1.children.0.child_order', 1);
+        $response->assertJsonPath('data.marriages.1.children.1.family_tree_id', '9.1.2.2');
+        $response->assertJsonPath('data.marriages.1.children.1.child_order', 2);
+        $response->assertJsonPath('meta.authenticated_member_id', $member->user_id);
+        $response->assertJsonPath('meta.subtree_root_id', $member->user_id);
     }
 
     private function createExternalSpouse(string $name, string $address, string $birthYear)

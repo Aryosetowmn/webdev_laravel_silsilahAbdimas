@@ -65,7 +65,7 @@ class FamilyTreeDatasetImporterTest extends TestCase
             'password' => 'synthetic-login-password',
         ])
             ->assertOk()
-            ->assertJsonPath('data.user_id', $child->user_id);
+            ->assertJsonPath('data.authenticated_member.user_id', $child->user_id);
     }
 
     public function test_invalid_duplicate_nit_is_rejected_before_any_write(): void

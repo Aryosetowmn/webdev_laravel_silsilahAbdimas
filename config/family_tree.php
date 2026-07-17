@@ -15,15 +15,34 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Private development seed
+    | Family profile avatars
     |--------------------------------------------------------------------------
     |
-    | The importer code is tracked, but the real family payload must stay in
-    | private-data/ and outside Git. This switch is intentionally opt-in.
+    | Avatars are public profile assets, but the files remain outside Git.
+    | Only the authenticated self-profile endpoint may mutate these files.
     |
     */
+    'avatar' => [
+        'disk' => 'public',
+        'directory' => 'avatars',
+        'max_kilobytes' => 5 * 1024,
+        'allowed_extensions' => ['jpg', 'jpeg', 'png', 'webp'],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Development seed mode
+    |--------------------------------------------------------------------------
+    |
+    | Keep the framework default at "none" so an environment that does not
+    | explicitly configure seeding never imports development or private data.
+    | A fresh local clone may opt into the tracked synthetic dataset through
+    | .env.example, while real family data remains outside Git.
+    |
+    */
+    'seed_mode' => env('FAMILY_SEED_MODE', 'none'),
+
     'private_seed' => [
-        'enabled' => env('FAMILY_PRIVATE_SEED_ENABLED', false),
         'path' => env('FAMILY_PRIVATE_SEED_PATH', 'private-data/family-tree.json'),
     ],
 ];

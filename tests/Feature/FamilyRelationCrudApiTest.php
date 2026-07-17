@@ -48,6 +48,7 @@ class FamilyRelationCrudApiTest extends TestCase
         $movedRelation = $this->createParentChildRelationFixture($parent, $movedChild, $firstMarriage, 1);
         $this->createParentChildRelationFixture($parent, $remainingChild, $firstMarriage, 2);
         $this->createParentChildRelationFixture($parent, $targetChild, $secondMarriage, 1);
+        $this->authenticateAs($parent);
 
         $this->getJson('/api/parent-child-relations/'.$movedRelation->id)
             ->assertOk()
@@ -115,6 +116,7 @@ class FamilyRelationCrudApiTest extends TestCase
         );
         $child = $this->child('1.1.1.1', 'ANAK FIRST PARENT');
         $relation = $this->createParentChildRelationFixture($firstParent, $child, $sourceMarriage, 1);
+        $this->authenticateAs($firstParent);
 
         $this->patchJson('/api/parent-child-relations/'.$relation->id, [
             'marriage_id' => $foreignMarriage->marriage_id,

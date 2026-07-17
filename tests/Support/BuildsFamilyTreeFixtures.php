@@ -5,10 +5,20 @@ namespace Tests\Support;
 use App\Models\Marriage;
 use App\Models\ParentChildRelation;
 use App\Models\User;
+use Laravel\Sanctum\Sanctum;
 
 trait BuildsFamilyTreeFixtures
 {
     private static int $fixtureSequence = 0;
+
+    protected function authenticateAs(
+        User $user,
+        array $abilities = ['profile:self', 'family:read', 'family:manage']
+    ): User {
+        Sanctum::actingAs($user, $abilities, 'sanctum');
+
+        return $user;
+    }
 
     protected function createPersonFixture(array $attributes = []): User
     {

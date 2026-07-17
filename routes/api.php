@@ -1,56 +1,58 @@
 <?php
 
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\FamilyMemberController;
+use App\Http\Controllers\FamilyTreeController;
+use App\Http\Controllers\MarriageController;
 use App\Http\Controllers\ParentChildRelationController;
-use App\Http\Controllers\SpouseController;
-use App\Http\Controllers\UserController;
-use App\Models\User;
+use App\Http\Controllers\ProfileController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/users', fn () => User::query()
-    ->where('is_family_member', true)
-    ->orderBy('family_tree_id')
-    ->get());
-Route::post('/users', [UserController::class, 'store']);
-Route::post('/users/no-tree', [UserController::class, 'storeWithoutTree']);
-Route::post('/users/login', [UserController::class, 'login']);
-Route::post('/users/add-child', [UserController::class, 'addChild']);
-Route::post('/user/update/{id}', [UserController::class, 'updateProfile'])->whereNumber('id');
-Route::get('/user/{id}', [UserController::class, 'getById'])->whereNumber('id');
+Route::post('/users/login', [AuthController::class, 'login'])
+    ->middleware('throttle:login');
 
-// Endpoint baru memakai ID teknis. Alias lama tetap membaca NIT dari PDF.
-Route::get('/family-tree/{identifier}', [UserController::class, 'getByTechnicalTree']);
-Route::get('/users/tree/{identifier}', [UserController::class, 'getByNitTree']);
-Route::get('/family/count/{identifier}', [UserController::class, 'countFamilyMembers']);
+Route::middleware(['auth:sanctum', 'core.family.member'])->group(function () {
+    Route::post('/users/logout', [AuthController::class, 'logout']);
 
-Route::get('/search', [UserController::class, 'searchByFamilyTreeIdOrName']);
-Route::get('/user/find', [UserController::class, 'getSingleBySearch']);
+    Route::middleware('abilities:profile:self')->group(function () {
+        Route::get('/profile', [ProfileController::class, 'show']);
+        Route::patch('/profile', [ProfileController::class, 'update']);
+    });
 
-// Endpoint canonical untuk pengembangan CRUD keluarga. Field struktural seperti
-// family_tree_id, level, marriage_order, dan child_order tetap dihitung backend.
-Route::get('/family-members', [UserController::class, 'index']);
-Route::post('/family-members', [UserController::class, 'store']);
-Route::post('/family-members/{parent_id}/children', [UserController::class, 'storeChildForMember'])
-    ->whereNumber('parent_id');
-Route::get('/family-members/{user_id}/marriages', [SpouseController::class, 'index'])
-    ->whereNumber('user_id');
-Route::get('/family-members/{id}', [UserController::class, 'getById'])->whereNumber('id');
-Route::patch('/family-members/{id}', [UserController::class, 'updateProfile'])->whereNumber('id');
-Route::delete('/family-members/{id}', [UserController::class, 'destroy'])->whereNumber('id');
+    Route::middleware('abilities:family:read')->group(function () {
+        Route::get('/family-tree', [FamilyTreeController::class, 'show']);
+        Route::get('/family/count', [FamilyTreeController::class, 'count']);
 
-Route::get('/users/{user_id}/marriages', [SpouseController::class, 'index'])->whereNumber('user_id');
-Route::post('/marriages', [SpouseController::class, 'store']);
-Route::get('/marriages/{id}', [SpouseController::class, 'show'])->whereNumber('id');
-Route::patch('/marriages/{id}', [SpouseController::class, 'update'])->whereNumber('id');
-Route::delete('/marriages/{id}', [SpouseController::class, 'destroy'])->whereNumber('id');
+        Route::get('/family-members', [FamilyMemberController::class, 'index']);
+        Route::get('/family-members/{id}', [FamilyMemberController::class, 'show'])
+            ->whereNumber('id');
+        Route::get('/family-members/{memberId}/marriages', [MarriageController::class, 'index'])
+            ->whereNumber('memberId');
 
-Route::get('/parent-child-relations/{id}', [ParentChildRelationController::class, 'show'])
-    ->whereNumber('id');
-Route::patch('/parent-child-relations/{id}', [ParentChildRelationController::class, 'update'])
-    ->whereNumber('id');
+        Route::get('/marriages/{id}', [MarriageController::class, 'show'])
+            ->whereNumber('id');
+        Route::get('/parent-child-relations/{id}', [ParentChildRelationController::class, 'show'])
+            ->whereNumber('id');
 
-// Alias payload lama; response tetap berupa objek marriage.
-Route::post('/spouse', [SpouseController::class, 'store']);
+        Route::get('/export-users', [FamilyMemberController::class, 'export']);
+    });
 
-Route::get('/export-users', [UserController::class, 'exportExcel']);
-Route::put('/family/update-profile', [UserController::class, 'updateProfileWithCredential']);
-Route::put('/family/update-children', [UserController::class, 'updateChildrenByFamilyTree']);
+    Route::middleware('abilities:family:manage')->group(function () {
+        Route::post('/family-members/{parentId}/children', [FamilyMemberController::class, 'storeChild'])
+            ->whereNumber('parentId');
+        Route::patch('/family-members/{id}', [FamilyMemberController::class, 'update'])
+            ->whereNumber('id');
+        Route::delete('/family-members/{id}', [FamilyMemberController::class, 'destroy'])
+            ->whereNumber('id');
+
+        Route::post('/family-members/{memberId}/marriages', [MarriageController::class, 'store'])
+            ->whereNumber('memberId');
+        Route::patch('/marriages/{id}', [MarriageController::class, 'update'])
+            ->whereNumber('id');
+        Route::delete('/marriages/{id}', [MarriageController::class, 'destroy'])
+            ->whereNumber('id');
+
+        Route::patch('/parent-child-relations/{id}', [ParentChildRelationController::class, 'update'])
+            ->whereNumber('id');
+    });
+});

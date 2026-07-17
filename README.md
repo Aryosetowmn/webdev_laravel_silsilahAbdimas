@@ -1,106 +1,125 @@
 # Silsilah Bani KH. Ibrohim Ghozali API
 
-Backend Laravel untuk mengelola profil anggota keluarga, pernikahan, relasi
-orang tua-anak, pembacaan silsilah rekursif, provenance data, dan koreksi
-struktur family tree. Seluruh endpoint backend memakai prefix `/api`.
+Backend Laravel untuk membaca dan memelihara silsilah keluarga inti berdasarkan
+relasi pernikahan serta parent-child yang eksplisit. API bersifat
+**credential-scoped**: setelah login, identitas pelaku selalu diambil dari
+Bearer token Laravel Sanctum, bukan dari NIT, `user_id`, atau
+`family_tree_id` yang dikirim ulang oleh client.
 
 > [!IMPORTANT]
-> **Status keamanan: hanya untuk pengembangan lokal atau jaringan internal.**
->
-> Login kompatibilitas saat ini belum menerbitkan token atau session. Endpoint
-> baca maupun tulis belum dilindungi autentikasi dan otorisasi, sedangkan CORS
-> masih terbuka. Jangan mengekspos aplikasi atau database keluarga ke internet
-> sebelum lapisan keamanan produksi diselesaikan.
+> Hanya `POST /api/users/login` yang dapat dipanggil tanpa token. Seluruh 18
+> route lainnya bersifat privat dan hanya menerima credential anggota keluarga
+> inti.
+
+## Konsep autentikasi
+
+Login memakai dua nilai:
+
+- NIT unik milik anggota keluarga inti;
+- shared password sementara dari `FAMILY_LOGIN_PASSWORD` pada environment
+  backend.
+
+Jika login berhasil, Sanctum menyimpan hubungan token dengan anggota tersebut
+melalui `personal_access_tokens.tokenable_id -> users.user_id`. Token yang
+diterima frontend bersifat opaque; frontend tidak perlu dan tidak boleh
+menentukan sendiri pelaku melalui ID request.
+
+Contoh: Roisah login dengan NIT `1`. Semua request berikutnya yang memakai token
+tersebut diproses sebagai Roisah. `GET /api/family-tree` otomatis berakar pada
+Roisah tanpa parameter ID.
+
+### Credential pasangan
+
+Proyek berfokus pada anggota silsilah inti. Pasangan eksternal tidak mempunyai
+credential/NIT login sendiri. Suami atau istri dapat memakai NIT anggota inti
+pasangannya dan memperoleh fungsi yang sama, tetapi secara teknis dan audit
+seluruh tindakannya tetap tercatat sebagai anggota inti pemilik NIT tersebut.
+
+Konsekuensinya:
+
+- pasangan yang memakai NIT Roisah dianggap login sebagai Roisah;
+- `GET /profile` menampilkan record Roisah;
+- `PATCH /profile` memperbarui data/foto Roisah;
+- backend tidak dapat membedakan dua orang yang berbagi credential tersebut.
+
+Shared password dan credential pasangan ini merupakan mekanisme kompatibilitas
+development saat ini, bukan autentikasi individual yang ideal untuk deployment
+publik.
 
 ## Fitur utama
 
-- CRUD profil anggota keluarga.
-- Pencatatan satu atau beberapa pernikahan per anggota.
-- Pencatatan anak berdasarkan pernikahan asal yang eksplisit.
-- Pembacaan family tree secara rekursif.
-- Pencarian berdasarkan ID teknis, NIT, atau nama.
-- Koreksi anak yang terhubung ke pernikahan yang keliru.
-- Audit dan normalisasi ID teknis serta level generasi.
-- Penyimpanan sumber dan status verifikasi data.
-- Export data anggota ke Excel.
-- Endpoint kompatibilitas untuk client lama.
+- Login/logout Bearer token menggunakan Laravel Sanctum.
+- Profil anggota login, termasuk avatar opsional.
+- Tree keturunan yang otomatis berakar pada anggota login.
+- Daftar, pencarian, dan export yang dibatasi ke satu connected family.
+- CRUD fakta anggota keluarga dalam family yang sama.
+- Pernikahan dengan pasangan diketahui, pasangan eksternal, atau pasangan belum
+  diketahui.
+- Anak dikelompokkan di dalam pernikahan yang menghasilkan anak tersebut.
+- Koreksi marriage asal anak melalui relasi parent-child.
+- ID teknis dan level dihitung backend dari relasi eksplisit.
+- Seeder sintetis aman untuk fresh clone serta importer dataset privat lokal.
+- Audit dan repair graph family tree.
 
-## Dokumentasi
-
-- [Kontrak API dan aturan family tree](docs/family-tree-api.md)
-- [Postman collection](postman/Darel_Silsilah_API.postman_collection.json)
-- [Daftar route API](routes/api.php)
-
-`docs/family-tree-api.md` adalah acuan utama untuk bentuk request, response,
-status HTTP, aturan ID, dan workflow koreksi relasi. Ketika kontrak berubah,
-perbarui controller, test, dokumentasi API, dan Postman collection dalam
-perubahan yang sama.
+Kontrak request/response lengkap tersedia di
+[docs/family-tree-api.md](docs/family-tree-api.md).
 
 ## Teknologi
 
-| Komponen | Penggunaan |
-| --- | --- |
-| PHP 8.1 atau lebih baru | Runtime backend |
-| Laravel 10 | Framework API |
-| MySQL/MariaDB | Database pengembangan dan deployment |
-| Eloquent ORM | Model dan relasi database |
-| Maatwebsite Excel | Export data |
-| PHPUnit 10 | Unit dan feature test |
-| SQLite in-memory | Database test terisolasi |
-| Laravel Pint | Pemeriksaan format PHP |
-| Vite | Asset bawaan Laravel; opsional untuk pengembangan API |
-
-Laravel Sanctum tersedia sebagai dependensi, tetapi autentikasi token belum
-diaktifkan pada route proyek ini.
+| Komponen         | Penggunaan                                                     |
+| ---------------- | -------------------------------------------------------------- |
+| PHP 8.1+         | Runtime backend                                                |
+| Laravel 10       | Framework HTTP, validation, database, dan command              |
+| Laravel Sanctum  | Bearer token dan identitas anggota login                       |
+| MySQL/MariaDB    | Database aplikasi                                              |
+| SQLite in-memory | Database test otomatis                                         |
+| Laravel Excel    | Export anggota keluarga ke `.xlsx`                             |
+| Vite             | Asset Laravel opsional; tidak diperlukan untuk menjalankan API |
 
 ## Model domain
 
-| Entitas | Fungsi |
-| --- | --- |
-| `users` | Menyimpan profil orang, baik anggota inti maupun orang yang hanya menjadi pasangan. |
-| `marriages` | Menyimpan anggota, pasangan, dan urutan setiap pernikahan. |
-| `parent_child_relations` | Menghubungkan anak dengan parent melalui pernikahan asal dan urutan anak. |
+| Tabel                    | Fungsi                                                              |
+| ------------------------ | ------------------------------------------------------------------- |
+| `users`                  | Profil anggota inti dan orang yang hanya berperan sebagai pasangan. |
+| `marriages`              | Member, spouse, dan urutan pernikahan.                              |
+| `parent_child_relations` | Parent, child, pernikahan asal, dan urutan anak.                    |
+| `personal_access_tokens` | Token Sanctum yang menunjuk pelaku melalui `tokenable_id`.          |
 
-`marriages` dan `parent_child_relations` adalah sumber kebenaran struktur
-keluarga. Kolom relasi lama pada `users` hanya cache kompatibilitas dan tidak
-boleh dijadikan dasar untuk membangun graph baru.
+`marriages` dan `parent_child_relations` adalah sumber kebenaran struktur.
+`family_tree_id`, `level`, serta cache relasi pada `users` merupakan hasil
+proyeksi backend untuk memudahkan frontend dan kompatibilitas database.
 
-### Identifier
+Identifier yang tidak boleh tertukar:
 
-| Field | Fungsi |
-| --- | --- |
-| `user_id` | Primary key internal database. |
-| `nit` / `legacy_family_tree_id` | Identitas sumber lama dan identitas login kompatibilitas. |
-| `family_tree_id` | ID teknis posisi orang pada tree yang dihitung backend. |
-| `level` | Level generasi eksplisit yang dihitung backend. |
-
-Jangan membentuk atau mengubah `family_tree_id`, `level`, `marriage_order`,
-atau `child_order` dari client. Nilai tersebut dihitung backend berdasarkan
-relasi eksplisit.
+| Field                           | Arti                                                         |
+| ------------------------------- | ------------------------------------------------------------ |
+| `user_id`                       | Primary key internal dan nilai yang ditunjuk token Sanctum.  |
+| `nit` / `legacy_family_tree_id` | Identitas sumber lama sekaligus username login anggota inti. |
+| `family_tree_id`                | ID struktural untuk tampilan frontend; bukan credential.     |
+| `marriage_id`                   | ID pernikahan eksplisit.                                     |
+| `relation_id`                   | ID relasi parent-child eksplisit.                            |
 
 ## Prasyarat
 
-Pastikan perangkat pengembangan memiliki:
-
 - PHP 8.1 atau lebih baru.
 - Composer 2.
-- MySQL atau MariaDB dengan driver PHP `pdo_mysql`.
-- Driver `pdo_sqlite` untuk menjalankan test.
+- MySQL atau MariaDB beserta extension `pdo_mysql`.
 - Extension PHP yang diperlukan Composer, termasuk XML, ZIP, GD, cURL, dan
   Fileinfo.
+- Driver `pdo_sqlite` untuk menjalankan test.
 - Git.
-- Node.js dan npm hanya jika asset Vite juga akan dikembangkan.
-- Postman bersifat opsional untuk mencoba koleksi API.
+- Node.js/npm hanya jika asset Vite akan dikembangkan.
+- Postman opsional untuk mencoba API.
 
-Periksa kebutuhan platform PHP dengan:
+Periksa platform PHP:
 
 ```bash
 composer check-platform-reqs
 ```
 
-## Instalasi lokal
+## Instalasi fresh clone
 
-### 1. Ambil source code dan install dependensi
+### 1. Install source dan dependensi
 
 ```bash
 git clone <repository-url>
@@ -110,39 +129,27 @@ composer install
 
 ### 2. Buat konfigurasi lokal
 
-Linux/macOS:
-
-```bash
-cp .env.example .env
-```
-
 Windows PowerShell:
 
 ```powershell
 Copy-Item .env.example .env
-```
-
-Kemudian buat application key:
-
-```bash
 php artisan key:generate
 ```
 
-Jangan meminta atau menyalin `.env` milik developer lain. Setiap lingkungan
-harus mempunyai `.env`, `APP_KEY`, credential database, dan secret login
-sendiri.
+Linux/macOS:
 
-Isi `FAMILY_LOGIN_PASSWORD` dengan secret baru yang panjang dan acak melalui
-password manager. Jangan memakai kembali credential lama atau mengirim nilainya
-melalui chat. Jika variabel ini kosong, endpoint login sengaja mengembalikan
-HTTP `503`.
+```bash
+cp .env.example .env
+php artisan key:generate
+```
+
+Isi koneksi `DB_*` dan buat nilai acak sendiri untuk
+`FAMILY_LOGIN_PASSWORD`. Password nyata hanya boleh berada di `.env` lokal atau
+secret manager deployment. Seeder tidak pernah menyimpan password.
 
 ### 3. Siapkan database
 
-Buat database lokal kosong menggunakan character set `utf8mb4` dan collation
-`utf8mb4_unicode_ci`. Isi koneksi database hanya di `.env` lokal.
-
-Contoh SQL untuk MySQL/MariaDB (ganti placeholder password secara lokal):
+Contoh MySQL/MariaDB; ganti seluruh placeholder secara lokal:
 
 ```sql
 CREATE DATABASE silsilah_local
@@ -158,77 +165,100 @@ GRANT ALL PRIVILEGES ON silsilah_local.*
 FLUSH PRIVILEGES;
 ```
 
-Jangan menyalin placeholder tersebut sebagai password. Buat nilai acak sendiri
-dan simpan hanya pada `DB_PASSWORD` di `.env` lokal.
+Masukkan nama database, username, dan password tersebut hanya ke `.env`.
 
-Untuk database baru:
+### 4. Pilih mode seed
 
-```bash
-php artisan migrate
-php artisan migrate:status
+`FAMILY_SEED_MODE` wajib memakai salah satu nilai berikut:
+
+| Mode        | Kegunaan                                                                                                       |
+| ----------- | -------------------------------------------------------------------------------------------------------------- |
+| `synthetic` | Dataset demo tracked untuk fresh clone lokal; default `.env.example`.                                          |
+| `private`   | Import dataset keluarga privat dari file ignored di `private-data/`.                                           |
+| `none`      | Tidak memasukkan data apa pun; database tidak mempunyai akun login sampai data diimpor melalui jalur internal. |
+
+#### Mode synthetic
+
+```dotenv
+FAMILY_SEED_MODE=synthetic
 ```
 
-### 4. Import dataset development privat (opsional)
+Seeder membuat data nonpribadi dengan dua NIT login:
 
-Repository menyediakan importer dan seeder generik, tetapi **tidak menyimpan
-payload keluarga asli di Git**. Developer yang berwenang harus memperoleh file
-berikut melalui jalur internal tim:
+- `DEMO-ROOT-1`
+- `DEMO-CHILD-1`
+
+Keduanya menggunakan nilai lokal `FAMILY_LOGIN_PASSWORD`; password tidak
+ditanam dalam source maupun seeder. Synthetic seed hanya boleh berjalan pada
+`APP_ENV=local` atau `testing`.
+
+#### Mode private
+
+Dataset keluarga nyata tidak disimpan di Git. Developer berwenang memperoleh
+payload melalui jalur internal dan menyimpannya sebagai:
 
 ```text
 private-data/family-tree.json
 ```
 
-Pastikan Git benar-benar mengabaikannya:
+Konfigurasi lokal:
+
+```dotenv
+FAMILY_SEED_MODE=private
+FAMILY_PRIVATE_SEED_PATH=private-data/family-tree.json
+```
+
+Path wajib relatif, berada di `private-data/`, berukuran paling besar 5 MB, dan
+mode ini hanya dapat dijalankan pada `APP_ENV=local`. Periksa bahwa file
+diabaikan Git:
 
 ```bash
 git check-ignore -v private-data/family-tree.json
 ```
 
-Aktifkan hanya pada `.env` lokal:
+#### Mode none
 
 ```dotenv
-FAMILY_PRIVATE_SEED_ENABLED=true
-FAMILY_PRIVATE_SEED_PATH=private-data/family-tree.json
+FAMILY_SEED_MODE=none
 ```
 
-Kemudian bersihkan cache konfigurasi dan jalankan seeder:
+Mode ini cocok ketika migrasi skema diperlukan tanpa data. Karena API tidak
+menyediakan runtime root creation, login baru dapat dilakukan setelah dataset
+anggota inti dimasukkan melalui seeder/importer yang berwenang.
+
+### 5. Migrasi, seed, dan storage link
+
+Untuk fresh clone:
 
 ```bash
 php artisan optimize:clear
+php artisan migrate --seed
+php artisan storage:link
+php artisan migrate:status
+```
+
+Jika migrasi sudah pernah dijalankan dan hanya ingin mengulangi seed:
+
+```bash
 php artisan db:seed
 ```
 
-Perintah eksplisit berikut memberikan hasil yang sama:
+Importer bersifat idempotent terhadap dataset yang sama dan memvalidasi payload
+sebelum menulis. Ia membentuk marriage, parent-child relation, ID teknis, serta
+level melalui service backend. Konflik dengan graph lain dihentikan agar data
+tidak tertimpa diam-diam.
 
-```bash
-php artisan db:seed --class=PrivateFamilyTreeSeeder
-```
-
-Seeder hanya berjalan saat `APP_ENV=local`, memvalidasi seluruh payload sebelum
-menulis, membentuk `marriages` dan `parent_child_relations`, lalu menghitung ID
-teknis serta level melalui service backend. Payload yang sama aman dijalankan
-ulang; konflik dengan data manual dihentikan agar tidak tertimpa diam-diam.
-
-Contoh format sintetis tersedia di
-`database/seeders/examples/private-family-tree.example.json`. Test otomatis
-selalu memakai data sintetis dan tidak membaca payload privat.
-
-Untuk membuat ulang database development dari nol:
+Untuk membuat ulang database development:
 
 ```bash
 php artisan migrate:fresh --seed
 ```
 
 > [!CAUTION]
-> `migrate:fresh` menghapus seluruh tabel dan data pada database aktif. Jalankan
-> hanya pada database lokal yang memang boleh dihapus setelah memastikan
-> konfigurasi `DB_*` mengarah ke target yang benar.
+> `migrate:fresh` menghapus seluruh tabel dan data pada database aktif. Gunakan
+> hanya pada database lokal yang memang boleh dihapus setelah memeriksa `DB_*`.
 
-Seeder hanya menyediakan identitas NIT. Password tidak disimpan di dataset.
-Login menggunakan salah satu NIT hasil seed dan nilai lokal
-`FAMILY_LOGIN_PASSWORD`.
-
-### 5. Jalankan API
+### 6. Jalankan API
 
 ```bash
 php artisan serve
@@ -240,306 +270,290 @@ Base URL lokal default:
 http://127.0.0.1:8000/api
 ```
 
-Periksa route yang aktif:
+API tidak memerlukan `npm run dev`. Gunakan Vite hanya jika halaman/asset bawaan
+Laravel ikut dikembangkan.
 
-```bash
-php artisan route:list --path=api --except-vendor
-```
+## Konfigurasi environment penting
 
-### 6. Asset frontend opsional
+| Variabel                                                                           | Fungsi                                                                                                   |
+| ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `APP_ENV`, `APP_DEBUG`, `APP_URL`                                                  | Environment, mode debug, dan URL backend.                                                                |
+| `DB_CONNECTION`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` | Credential database.                                                                                     |
+| `FAMILY_LOGIN_PASSWORD`                                                            | Shared password sementara; wajib untuk login.                                                            |
+| `SANCTUM_EXPIRATION`                                                               | Masa berlaku token dalam menit; default contoh lokal 1440.                                               |
+| `CORS_ALLOWED_ORIGINS`                                                             | Daftar origin frontend yang diizinkan, dipisahkan koma; gunakan origin HTTPS yang tepat saat deployment. |
+| `FAMILY_SEED_MODE`                                                                 | `synthetic`, `private`, atau `none`.                                                                     |
+| `FAMILY_PRIVATE_SEED_PATH`                                                         | Path payload privat ketika mode `private`.                                                               |
+| `FILESYSTEM_DISK`                                                                  | Disk default Laravel. Avatar tetap memakai disk `public` dari konfigurasi family tree.                   |
+| `FILESYSTEM_PUBLIC_URL`                                                            | Prefix URL publik untuk `avatar_url`.                                                                    |
 
-API tidak membutuhkan Vite agar dapat berjalan. Jika halaman atau asset bawaan
-Laravel juga dikembangkan:
-
-```bash
-npm ci
-npm run dev
-```
-
-Build asset:
-
-```bash
-npm run build
-```
-
-## Konfigurasi environment
-
-Variabel berikut dikonfigurasi di `.env`, bukan di source code, dokumentasi,
-Postman collection, atau pesan tim:
-
-| Grup | Variabel | Catatan |
-| --- | --- | --- |
-| Aplikasi | `APP_NAME`, `APP_ENV`, `APP_KEY`, `APP_DEBUG`, `APP_URL` | `APP_KEY` wajib unik per lingkungan. |
-| Database | `DB_CONNECTION`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` | Credential tidak boleh di-commit. |
-| Login kompatibilitas | `FAMILY_LOGIN_PASSWORD` | Shared secret sementara; wajib berbeda per lingkungan dan tidak boleh di-commit. |
-| Seeder privat | `FAMILY_PRIVATE_SEED_ENABLED`, `FAMILY_PRIVATE_SEED_PATH` | Aktifkan hanya di local; payload wajib berada di `private-data/`. |
-| Logging | `LOG_CHANNEL`, `LOG_LEVEL` | Hindari payload keluarga pada log. |
-| Penyimpanan | `FILESYSTEM_DISK` | Sesuaikan dengan lingkungan. |
-| Runtime | `CACHE_DRIVER`, `QUEUE_CONNECTION`, `SESSION_DRIVER` | Gunakan driver yang tersedia. |
-| Email | Seluruh variabel `MAIL_*` | Hanya diperlukan bila fitur email digunakan. |
-| Layanan eksternal | Credential AWS, Redis, Pusher, dan layanan lain | Hanya isi layanan yang diaktifkan. |
-
-Aturan environment:
-
-- Commit hanya `.env.example` yang sudah disanitasi.
-- Jangan mengisi `.env.example` dengan credential yang dapat digunakan.
-- Jangan meletakkan secret pada variabel berawalan `VITE_` karena nilainya
-  dapat masuk ke bundle client.
-- Gunakan secret manager pada staging dan production.
-- Rotasi segera credential yang pernah muncul pada commit, log, screenshot,
-  issue, atau percakapan publik.
-- Setelah mengubah `.env`, bersihkan cache konfigurasi:
+Sesudah mengubah `.env`, bersihkan cache:
 
 ```bash
 php artisan optimize:clear
 ```
 
-## Ringkasan endpoint canonical
+Pada server, aktifkan Laravel scheduler agar token Sanctum yang sudah
+kedaluwarsa dibersihkan otomatis:
 
-Seluruh path berikut memakai prefix `/api`.
+```cron
+* * * * * cd /path/to/project && php artisan schedule:run >> /dev/null 2>&1
+```
 
-| Area | Endpoint utama | Fungsi |
-| --- | --- | --- |
-| Anggota | `/family-members` | List, create, detail, update, dan safe delete anggota. |
-| Anak | `/family-members/{parent_id}/children` | Membuat anak pada pernikahan tertentu. |
-| Pernikahan | `/marriages` | Create, detail, update, dan delete pernikahan. |
-| Relasi anak | `/parent-child-relations/{id}` | Melihat atau mengoreksi pernikahan asal anak. |
-| Tree | `/family-tree/{family_tree_id}` | Membaca tree berdasarkan ID teknis. |
-| Pencarian | `/search` | Mencari ID teknis, NIT, atau nama. |
-| Ringkasan | `/family/count/{identifier}` | Menghitung anggota dalam satu cabang. |
-| Export | `/export-users` | Mengunduh data anggota ke Excel. |
-| Login lama | `/users/login` | Memeriksa credential kompatibilitas; belum menghasilkan token/session. |
+Jangan menyalin `.env` developer lain dan jangan memasukkan secret, token,
+cookie, payload privat, atau credential nyata ke `.env.example`.
 
-Endpoint dengan nama `/users`, `/user`, `/spouse`, dan `/family/update-*`
-dipertahankan untuk client lama. Jangan gunakan endpoint lama untuk integrasi
-baru. Daftar lengkap dan kontrak payload tersedia di
-[docs/family-tree-api.md](docs/family-tree-api.md).
+## Penyimpanan avatar
 
-## Menggunakan Postman
+Avatar disimpan di `storage/app/public/avatars` dan diakses melalui
+`/storage/avatars/...`. Jalankan `php artisan storage:link` satu kali setelah
+clone/deployment.
 
-Import collection berikut:
+Format yang diterima:
+
+- JPG/JPEG;
+- PNG;
+- WebP;
+- maksimum 5 MB.
+
+Hanya `PATCH /api/profile` yang dapat mengubah avatar dan targetnya selalu
+anggota pemilik token. CRUD anggota, anak, dan pasangan menolak field avatar.
+
+Contoh konfigurasi deployment nanti:
+
+```dotenv
+APP_URL=https://api.example.test
+FILESYSTEM_PUBLIC_URL=https://api.example.test/storage
+```
+
+Jangan mengubah API global hanya untuk pengujian lokal.
+
+## Daftar 19 route canonical
+
+Verifikasi langsung dengan:
+
+```bash
+php artisan route:list --path=api --except-vendor
+```
+
+| No. | Method   | Path                                       | Fungsi                                                      |
+| --: | -------- | ------------------------------------------ | ----------------------------------------------------------- |
+|   1 | `POST`   | `/api/users/login`                         | Login NIT dan menerbitkan token; satu-satunya route publik. |
+|   2 | `POST`   | `/api/users/logout`                        | Mencabut token request saat ini.                            |
+|   3 | `GET`    | `/api/profile`                             | Profil anggota pemilik token.                               |
+|   4 | `PATCH`  | `/api/profile`                             | Memperbarui data/foto anggota pemilik token.                |
+|   5 | `GET`    | `/api/family-tree`                         | Tree keturunan berakar pada anggota login.                  |
+|   6 | `GET`    | `/api/family/count`                        | Jumlah actor dan seluruh keturunannya.                      |
+|   7 | `GET`    | `/api/family-members`                      | List/search seluruh connected family actor.                 |
+|   8 | `GET`    | `/api/family-members/{id}`                 | Detail anggota dalam connected family actor.                |
+|   9 | `PATCH`  | `/api/family-members/{id}`                 | Koreksi fakta anggota dalam family yang sama.               |
+|  10 | `DELETE` | `/api/family-members/{id}`                 | Safe delete anggota selain actor.                           |
+|  11 | `POST`   | `/api/family-members/{parentId}/children`  | Menambah anak ke marriage parent.                           |
+|  12 | `GET`    | `/api/family-members/{memberId}/marriages` | Daftar marriage dan anak milik member.                      |
+|  13 | `POST`   | `/api/family-members/{memberId}/marriages` | Membuat marriage untuk member.                              |
+|  14 | `GET`    | `/api/marriages/{id}`                      | Detail marriage.                                            |
+|  15 | `PATCH`  | `/api/marriages/{id}`                      | Melengkapi/memperbarui pasangan eksternal.                  |
+|  16 | `DELETE` | `/api/marriages/{id}`                      | Menghapus marriage tanpa anak.                              |
+|  17 | `GET`    | `/api/parent-child-relations/{id}`         | Detail relasi anak dan marriage asal.                       |
+|  18 | `PATCH`  | `/api/parent-child-relations/{id}`         | Memindahkan anak ke marriage lain milik parent yang sama.   |
+|  19 | `GET`    | `/api/export-users`                        | Export `.xlsx` connected family actor.                      |
+
+Tidak ada endpoint runtime untuk membuat root baru, endpoint tree berdasarkan
+ID/NIT, endpoint search terpisah, atau alias API lama. ID pada route CRUD hanya
+menentukan resource target; identitas pelaku tetap berasal dari token.
+
+`POST /api/profile` dengan form-data `_method=PATCH` dapat digunakan sebagai
+workaround upload multipart PHP. Ini tetap dipetakan ke route `PATCH /profile`
+dan bukan route ke-20.
+
+## Alur penggunaan singkat
+
+### 1. Login
+
+```http
+POST /api/users/login
+Accept: application/json
+Content-Type: application/json
+```
+
+```json
+{
+    "nit": "DEMO-ROOT-1",
+    "password": "<nilai FAMILY_LOGIN_PASSWORD lokal>",
+    "device_name": "postman-local"
+}
+```
+
+Simpan `access_token` dari response hanya pada memory/session client atau
+Postman environment lokal.
+
+### 2. Panggil endpoint privat
+
+```http
+GET /api/profile
+Authorization: Bearer <access_token>
+Accept: application/json
+```
+
+Client tidak perlu mengirim NIT/member ID lagi untuk mengetahui siapa yang
+login. Gunakan `/profile` sebagai sumber data session, `/family-tree` untuk
+subtree actor, dan `/family-members` untuk seluruh connected family yang boleh
+dikelola.
+
+### 3. Logout
+
+```http
+POST /api/users/logout
+Authorization: Bearer <access_token>
+Accept: application/json
+```
+
+Logout hanya mencabut token yang digunakan pada request tersebut.
+
+## Postman
+
+Import:
 
 ```text
 postman/Darel_Silsilah_API.postman_collection.json
 ```
 
-Siapkan Postman tanpa menyimpan secret ke repository:
+Buat environment lokal dan jangan commit/export secret. Minimal sediakan:
 
-1. Buat Postman environment lokal yang tidak ikut di-export atau di-commit.
-2. Tambahkan `base_url` sesuai API lokal atau staging yang memang diizinkan.
-3. Tambahkan variabel `login_password`, ubah tipenya menjadi **secret**, lalu
-   isi hanya dengan nilai lokal dari `FAMILY_LOGIN_PASSWORD` pada lingkungan
-   yang sama.
-4. Pastikan nilai `login_password` tidak disimpan sebagai initial/current value
-   pada collection yang akan di-commit.
-5. Pilih environment lokal tersebut sebelum mengirim request.
-6. Coba folder baca terlebih dahulu.
-7. Jalankan folder CRUD atau workflow hanya pada database pengujian.
-8. Periksa kembali `member_id`, `marriage_id`, dan `relation_id` sebelum
-   request update atau delete.
+| Variabel                                                  | Nilai                                               |
+| --------------------------------------------------------- | --------------------------------------------------- |
+| `base_url`                                                | `http://127.0.0.1:8000/api`                         |
+| `login_password`                                          | Nilai lokal `FAMILY_LOGIN_PASSWORD`, bertipe secret |
+| `login_nit`                                               | Misalnya `DEMO-ROOT-1` untuk synthetic seed         |
+| `access_token`                                            | Kosong sebelum login, bertipe secret                |
+| `authenticated_member_id`, `family_member_id`             | Ditangkap script dari response login/list.          |
+| `source_marriage_id`, `target_marriage_id`, `relation_id` | Ditangkap workflow mutation dari response target.   |
 
-Folder `80 - Alur Contoh` menjalankan operasi tulis nyata. Folder
-`90 - Kompatibilitas Lama` hanya digunakan untuk menguji client lama.
-
-Jangan commit atau membagikan Postman environment, `login_password`, access
-token, cookie, maupun saved response yang berisi data keluarga nyata.
+Jalankan login terlebih dahulu. Script collection menyimpan token ke environment
+lokal. Jangan menggunakan ID contoh secara membabi buta pada database privat;
+ambil ID dari response list/detail yang sudah ter-scope.
 
 ## Test dan quality check
 
-Test dikonfigurasi menggunakan SQLite in-memory melalui `phpunit.xml`, sehingga
-tidak memakai database MySQL dari `.env`. Test importer menggunakan payload
-sintetis dan tidak pernah membuka `private-data/family-tree.json`.
+PHPUnit memakai SQLite in-memory dan tidak menggunakan database MySQL dari
+`.env`:
 
 ```bash
 php artisan test
 ```
 
-Pemeriksaan format pada Linux/macOS:
+Quality checks:
 
 ```bash
-./vendor/bin/pint --test
-```
-
-Pemeriksaan format pada Windows:
-
-```powershell
-.\vendor\bin\pint.bat --test
-```
-
-Untuk memperbaiki format secara otomatis:
-
-```bash
-./vendor/bin/pint
-```
-
-Sebelum menyerahkan perubahan, jalankan minimal:
-
-```bash
-php artisan test
+vendor/bin/pint --test
 php artisan route:list --path=api --except-vendor
-git diff --check
 ```
+
+Jangan menjalankan `migrate:fresh`, seed privat, atau workflow CRUD terhadap
+database global/production untuk sekadar testing.
 
 ## Audit dan repair family tree
 
-Audit default adalah dry-run dan tidak mengubah database:
+Dry-run:
 
 ```bash
 php artisan family-tree:repair
 ```
 
-Perintah ini memeriksa relasi yatim, collision ID, cycle, urutan anak,
-pernikahan tidak valid, dan cache kompatibilitas.
-
-Pada database berisi data yang sudah ada, gunakan alur berikut:
-
-```bash
-php artisan migrate --pretend
-php artisan migrate
-php artisan family-tree:repair
-```
-
-Repair hanya boleh diterapkan setelah:
-
-- backup telah dibuat dan proses restore sudah diuji;
-- laporan tidak mengandung structural error;
-- perubahan telah ditinjau;
-- target database telah dipastikan benar.
-
-Perintah tulisnya adalah:
+Apply hanya setelah backup dan pemeriksaan laporan:
 
 ```bash
 php artisan family-tree:repair --apply --force
+php artisan family-tree:repair
 ```
 
-Repair berjalan dalam transaction dan menormalkan struktur teknis. Repair tidak
-menentukan kebenaran fakta keluarga. Fakta yang salah tetap harus dikoreksi
-berdasarkan sumber atau keputusan kurator.
+Repair memeriksa graph seperti orphan relation, mismatch parent-marriage,
+cycle, pasangan diri sendiri, saudara sebagai pasangan, collision ID, urutan
+anak, dan source testing. Jangan memakai ID teknis sebagai pengganti relasi
+eksplisit.
 
 ## Struktur proyek
 
 ```text
-app/
-|-- Console/Commands/              Command audit dan repair
-|-- Http/Controllers/              Handler endpoint API
-|-- Models/                        Model domain
-`-- Services/                      Builder tree, pembentuk ID, importer, dan repair
-
-database/
-|-- factories/                     Fixture model untuk test
-|-- migrations/                    Skema, backfill, dan database invariant
-`-- seeders/                       Loader privat dan contoh payload sintetis
-
-docs/                              Dokumentasi kontrak API
-postman/                           Postman collection yang disanitasi
-private-data/                      Payload lokal; di-ignore dan tidak didistribusikan
-routes/api.php                     Route canonical dan kompatibilitas
-tests/Feature/                     Test kontrak API, mutation, migration, dan repair
-tests/Support/                     Builder fixture test
-tests/Unit/                        Test aturan ID family tree
+app/Http/Controllers/              Auth, profile, tree, member, marriage, relation
+app/Http/Middleware/               Validasi actor anggota inti
+app/Models/                        Model User, Marriage, ParentChildRelation
+app/Services/                      Builder, access scope, ID, avatar, importer, repair
+app/Support/PersonResponse.php     Proyeksi response profil orang
+config/family_tree.php             Login, avatar, dan mode seed
+database/migrations/               Skema dan constraint database
+database/seeders/                  Seeder synthetic/private
+docs/family-tree-api.md            Kontrak API rinci
+postman/                            Collection API yang disanitasi
+routes/api.php                     Sumber kebenaran route HTTP
+tests/                             Unit dan feature test
 ```
 
 ## Perlindungan data
 
-Repository ini menangani data pribadi seperti nama, NIT, alamat, tahun lahir,
-avatar, hubungan keluarga, dan catatan sumber. Perlakukan seluruh data tersebut
-sebagai data terbatas.
+Repository menangani data pribadi seperti nama, NIT, alamat, tahun lahir, relasi
+keluarga, dan foto. Jangan commit:
 
-Jangan commit:
+- `.env` atau varian environment lokal;
+- password, access token, cookie, API key, private key, atau certificate;
+- `private-data/` dan salinan payload keluarga nyata;
+- isi database, backup SQL, SQLite, dump, atau export Excel/CSV;
+- avatar/file upload pada storage runtime;
+- log, cache, session, queue payload, atau saved response yang berisi data nyata;
+- Postman environment dengan secret atau credential keluarga.
 
-- `.env` atau variasi environment lokal;
-- password, token, API key, cookie, private key, atau certificate;
-- SQL dump, SQLite database, backup, atau snapshot production;
-- hasil export Excel/CSV;
-- log aplikasi;
-- file upload dan avatar;
-- PDF atau dokumen sumber keluarga;
-- Postman environment dan saved response nyata;
-- payload `private-data/family-tree.json` atau salinannya;
-- fixture, screenshot, atau contoh dokumentasi yang memakai data asli.
+Jika credential pernah muncul di commit, log, screenshot, issue, atau
+percakapan publik, segera cabut/rotasi dan ikuti prosedur pembersihan history
+repository tim. Menghapus file pada commit terbaru tidak menghapusnya dari
+history Git.
 
-Gunakan data sintetis untuk test, dokumentasi, issue, dan pull request. Backup
-asli harus berada di penyimpanan terbatas di luar repository dan dienkripsi
-sesuai kebijakan tim.
+## Status keamanan dan batasan
 
-Sebelum commit:
+Yang sudah diterapkan:
 
-```bash
-git status --short
-git diff --check
-git diff --cached
-```
+- hanya login yang publik;
+- seluruh data baca, mutation, dan export membutuhkan token Sanctum;
+- seluruh response API memakai `Cache-Control: no-store` agar profil, relasi,
+  export, dan token tidak disimpan cache browser/proxy;
+- token menunjuk core member melalui `tokenable_id`;
+- target family CRUD wajib berada pada connected family actor;
+- tree/count otomatis berakar pada actor;
+- avatar hanya dapat diubah melalui profil actor;
+- runtime root creation dan alias legacy sudah dihapus;
+- login memakai pesan error gabungan untuk NIT/password dan throttle khusus.
 
-`.gitignore` tidak menghapus file yang sudah pernah dilacak. Jika credential
-atau data keluarga terlanjur masuk Git, segera laporkan, cabut atau rotasi
-credential, dan bersihkan riwayat repository melalui prosedur tim. Menghapus
-file dari commit terbaru saja tidak menghapus data dari history.
+Batasan sebelum deployment publik:
 
-## Status keamanan dan batasan saat ini
-
-Saat ini:
-
-- login hanya memakai NIT dan shared secret kompatibilitas;
-- login belum menghasilkan token atau session;
-- route belum menggunakan `auth:sanctum`;
-- authorization berbasis peran belum tersedia;
-- endpoint baca maupun mutation dapat dipanggil tanpa identitas;
-- CORS masih menerima semua origin;
-- rate limit API bukan pengganti autentikasi;
-- endpoint export belum terlindungi.
-
-Sebelum deployment publik, minimal selesaikan:
-
-1. autentikasi token atau session yang aman;
-2. password hashing per akun dan penghapusan shared credential;
-3. authorization per role dan per operasi;
-4. allowlist CORS;
-5. TLS/HTTPS;
-6. audit log tanpa membocorkan payload sensitif;
-7. pembatasan serta validasi upload;
-8. secret management dan rotasi credential;
-9. backup, restore test, dan monitoring akses.
-
-## Alur kerja developer
-
-1. Gunakan branch terpisah untuk setiap perubahan.
-2. Kerjakan mutation pada database lokal atau staging yang terisolasi.
-3. Jangan mengubah migration yang sudah pernah diterapkan bersama; buat
-   migration baru.
-4. Jangan mengubah field struktural secara manual.
-5. Pertahankan provenance dan status verifikasi saat mengoreksi fakta.
-6. Tambahkan atau perbarui test untuk perubahan perilaku.
-7. Sinkronkan dokumentasi API dan Postman bila kontrak berubah.
-8. Jalankan test, Pint, dan pemeriksaan diff.
-9. Pastikan tidak ada secret atau data nyata pada staged changes.
-10. Mintakan review untuk perubahan migration, relasi, autentikasi, atau
-    penghapusan data.
+- semua anggota masih memakai satu shared password environment;
+- NIT yang diketahui bersama shared password memungkinkan impersonasi;
+- dua pasangan yang berbagi NIT tidak dapat dibedakan dalam audit;
+- authorization berbasis role/kurator belum tersedia;
+- HTTPS, audit log, backup/restore, monitoring, dan secret rotation tetap harus
+  dikonfigurasi sesuai deployment; `CORS_ALLOWED_ORIGINS` wajib diganti dari
+  origin lokal ke origin frontend production yang tepat;
+- avatar berada pada storage publik sehingga jangan gunakan foto yang tidak
+  memang diizinkan untuk ditampilkan.
 
 ## Troubleshooting
 
-| Masalah | Pemeriksaan |
-| --- | --- |
-| `No application encryption key` | Jalankan `php artisan key:generate`. |
-| Perubahan `.env` belum terbaca | Jalankan `php artisan optimize:clear`. |
-| Koneksi database ditolak | Periksa host, port, nama database, user, password, dan grant di `.env`. |
-| `could not find driver` saat API | Aktifkan driver `pdo_mysql`. |
-| `could not find driver` saat test | Aktifkan driver `pdo_sqlite`. |
-| Seeder mengatakan dinonaktifkan | Atur `FAMILY_PRIVATE_SEED_ENABLED=true` hanya di `.env` lokal, lalu jalankan `optimize:clear`. |
-| File private seed tidak ditemukan | Minta payload melalui jalur internal dan letakkan di path `FAMILY_PRIVATE_SEED_PATH`. |
-| Seeder menolak environment | Pastikan `APP_ENV=local`; payload asli sengaja ditolak di staging/production. |
-| Seeder mendeteksi konflik | Gunakan database development baru atau tinjau record manual; jangan paksa overwrite. |
-| Endpoint menghasilkan 404 | Pastikan memakai prefix `/api` dan periksa `route:list`. |
-| Response 422 | Periksa validasi payload dan jangan mengirim field struktural. |
-| Delete menghasilkan 409 | Record masih mempunyai relasi yang harus dikoreksi lebih dahulu. |
-| Repair diblokir | Tinjau structural error dan jangan memaksa apply. |
-| Response 429 | Tunggu rate-limit reset dan hindari runner terlalu agresif. |
-| Postman mengubah database yang salah | Hentikan workflow dan periksa `base_url` serta environment aktif. |
+| Masalah                       | Penyelesaian                                                                                             |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Login `401`                   | Pastikan NIT milik core member, password sama dengan `FAMILY_LOGIN_PASSWORD`, dan seed sudah dijalankan. |
+| Login `503`                   | Isi `FAMILY_LOGIN_PASSWORD`, lalu jalankan `php artisan optimize:clear`.                                 |
+| Login `429`                   | Tunggu rate-limit login selesai; jangan mengirim request berulang otomatis.                              |
+| Endpoint privat `401`         | Login ulang dan kirim `Authorization: Bearer <access_token>`.                                            |
+| Endpoint `403`                | Token bukan core member, ability tidak sesuai, atau target berada di family lain.                        |
+| Endpoint `404`                | Periksa resource ID dari response family yang sedang login.                                              |
+| Validation `422`              | Periksa payload canonical; jangan kirim NIT, avatar, atau field struktural pada update keluarga.         |
+| Database kosong setelah seed  | Periksa `FAMILY_SEED_MODE`; mode `none` memang tidak membuat data.                                       |
+| Synthetic seed ditolak        | Gunakan `APP_ENV=local` atau `testing` dan `FAMILY_SEED_MODE=synthetic`.                                 |
+| Private seed tidak ditemukan  | Pastikan path relatif berada di `private-data/`, file ignored Git, dan mode `private`.                   |
+| Foto URL `404`                | Jalankan `php artisan storage:link` dan periksa `APP_URL`/`FILESYSTEM_PUBLIC_URL`.                       |
+| Upload avatar `422`           | Gunakan JPG/JPEG/PNG/WebP maksimum 5 MB pada `/profile`.                                                 |
+| Multipart PATCH tidak terbaca | Kirim POST form-data dengan `_method=PATCH`; backend tetap memakai route PATCH yang sama.                |
+| Config lama masih aktif       | Jalankan `php artisan optimize:clear`.                                                                   |
 
 ## Lisensi dan akses
 
-Status lisensi serta aturan distribusi proyek ditetapkan oleh pemilik proyek.
-Lisensi framework tidak otomatis menjadi lisensi data keluarga atau aplikasi
-ini.
-
-Akses ke data keluarga, backup, staging, dan production hanya diberikan melalui
-jalur internal tim.
+Pastikan penggunaan source code dan dataset mengikuti izin pemilik repository
+serta kebijakan perlindungan data keluarga yang berlaku.

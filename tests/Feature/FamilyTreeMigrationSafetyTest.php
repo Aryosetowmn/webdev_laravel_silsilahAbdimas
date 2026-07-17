@@ -89,10 +89,12 @@ class FamilyTreeMigrationSafetyTest extends TestCase
             'verification_status' => 'needs_review',
         ]);
 
-        $this->getJson('/api/family-tree/1')
+        $this->authenticateAs($parent);
+
+        $this->getJson('/api/family-tree')
             ->assertOk()
-            ->assertJsonPath('marriages.0.spouse', null)
-            ->assertJsonPath('marriages.0.children.0.user_id', $child->user_id);
+            ->assertJsonPath('data.marriages.0.spouse', null)
+            ->assertJsonPath('data.marriages.0.children.0.user_id', $child->user_id);
     }
 
     public function test_nit_backfill_does_not_copy_ids_after_marriages_exist(): void

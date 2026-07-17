@@ -1,36 +1,20 @@
 {
   "info": {
-    "_postman_id": "4b126ff7-9d8d-4fde-9804-7cd4bc5667a2",
-    "name": "Silsilah Bani KH Ibrohim Ghozali API",
-    "description": "Dokumentasi runnable untuk kontrak canonical API silsilah.\n\n**Cara pakai**\n1. Pilih environment lokal/staging dan pastikan `base_url` benar.\n2. Buat variable `login_password` bertipe secret di Postman Environment lokal; jangan simpan credential pada collection.\n3. Isi identifier yang dibutuhkan hanya di environment lokal; collection tidak menyimpan ID atau data keluarga nyata.\n4. Untuk alur tulis, jalankan folder **80 - Alur Contoh** berurutan.\n5. Untuk mengulang workflow dengan data unik, ubah `workflow_token` menjadi `AUTO`.\n\n**Aturan penting**\n- NIT adalah identitas sumber/login; `family_tree_id` adalah ID teknis tampilan.\n- Relasi authoritative berada pada `marriages` dan `parent_child_relations`.\n- Backend menghasilkan level, urutan marriage/anak, dan ID teknis turunan.\n- Request POST/PATCH/PUT/DELETE adalah operasi CRUD nyata dan menulis database yang dipakai aplikasi pada `base_url`. Periksa environment, target ID, dan backup sebelum menjalankannya.\n\n**Keamanan saat ini**\n- Login belum menerbitkan token atau session.\n- Route tulis belum dilindungi middleware autentikasi.\n- Jangan expose API ke internet/public network sebelum autentikasi dan otorisasi diterapkan.",
+    "_postman_id": "9d9314f9-1993-4d24-b9cb-b2e98f207e0a",
+    "name": "Silsilah Bani KH Ibrohim Ghozali API - Credential Based",
+    "description": "Koleksi canonical untuk API yang seluruh konteksnya ditentukan oleh Bearer token anggota inti yang sedang login.\n\n**Mulai dari fresh clone lokal**\n1. Salin .env.example menjadi .env, isi database dan FAMILY_LOGIN_PASSWORD, lalu jalankan migrate:fresh --seed. Mode synthetic menyediakan anggota demo tanpa data pribadi.\n2. Buat Postman Environment lokal. Isi base_url bila berbeda, buat login_password dan access_token sebagai variable bertipe secret, dan jangan mengekspor environment tersebut.\n3. Nilai login_nit bawaan adalah DEMO-ROOT-1. Jalankan Login; script menyimpan access_token ke environment serta user_id anggota login ke authenticated_member_id.\n4. Jalankan request berurutan dari folder 01 sampai 04. Folder mutation memakai marriage pertama dataset synthetic, membuat marriage kedua dan child sementara, memindahkan relasinya, lalu membersihkannya.\n\n**Identitas dan scope**\n- Token Sanctum terikat ke user_id anggota inti. Endpoint tree tidak menerima ID/NIT di URL: GET /family-tree selalu mulai dari anggota login.\n- Pasangan eksternal tidak mempunyai NIT sendiri. Bila pasangan memakai NIT anggota inti, keduanya menggunakan identitas fungsional dan scope keluarga anggota inti yang sama.\n- ID path pada detail/mutation hanya memilih target di dalam keluarga yang diizinkan token; ID tersebut bukan credential.\n- Semua request selain POST /users/login wajib Bearer {{access_token}}.\n\n**Foto dan data**\n- Foto diri hanya melalui /profile. Avatar opsional; tidak dikirim berarti foto lama tetap, file baru mengganti, dan JSON null menghapus.\n- File avatar maksimum 5 MB dan hanya JPG, JPEG, PNG, atau WebP.\n- Endpoint family member tidak menerima NIT, avatar, level, family_tree_id, maupun field struktur.\n- Mutation benar-benar mengubah database. Jalankan workflow hanya pada database lokal/staging privat dan gunakan token workflow baru bila mengulang.\n\n**Keamanan**\nNilai login_password dan access_token sengaja kosong di collection. Simpan keduanya hanya sebagai secret pada Postman Environment lokal. Logout mencabut token aktif dan script menghapus token lokal.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
-  "event": [
-    {
-      "listen": "prerequest",
-      "script": {
-        "type": "text/javascript",
-        "exec": [
-          "if (pm.collectionVariables.get('workflow_token') === 'AUTO') {",
-          "  const token = Date.now().toString().slice(-8);",
-          "  pm.collectionVariables.set('workflow_token', token);",
-          "  pm.collectionVariables.set('root_family_tree_id', '81' + token);",
-          "  pm.collectionVariables.set('root_nit', 'POSTMAN-ROOT-' + token);",
-          "  pm.collectionVariables.set('child_nit', 'POSTMAN-CHILD-' + token);",
-          "  pm.collectionVariables.set('wf_one_family_tree_id', '82' + token);",
-          "  pm.collectionVariables.set('wf_one_nit', 'POSTMAN-WF1-ROOT-' + token);",
-          "  pm.collectionVariables.set('wf_one_child_nit', 'POSTMAN-WF1-CHILD-' + token);",
-          "  pm.collectionVariables.set('wf_multi_family_tree_id', '83' + token);",
-          "  pm.collectionVariables.set('wf_multi_nit', 'POSTMAN-WF2-ROOT-' + token);",
-          "  pm.collectionVariables.set('wf_multi_child_nit_1', 'POSTMAN-WF2-C1-' + token);",
-          "  pm.collectionVariables.set('wf_multi_child_nit_2', 'POSTMAN-WF2-C2-' + token);",
-          "  pm.collectionVariables.set('legacy_root_family_tree_id', '84' + token);",
-          "  pm.collectionVariables.set('legacy_root_nit', 'POSTMAN-LEGACY-' + token);",
-          "}"
-        ]
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{access_token}}",
+        "type": "string"
       }
-    }
-  ],
+    ]
+  },
   "variable": [
     {
       "key": "base_url",
@@ -38,57 +22,47 @@
       "type": "string"
     },
     {
-      "key": "workflow_token",
-      "value": "AUTO",
+      "key": "login_nit",
+      "value": "DEMO-ROOT-1",
       "type": "string"
     },
     {
-      "key": "technical_id",
+      "key": "login_password",
       "value": "",
       "type": "string"
     },
     {
-      "key": "nit",
+      "key": "device_name",
+      "value": "postman-local",
+      "type": "string"
+    },
+    {
+      "key": "access_token",
       "value": "",
       "type": "string"
     },
     {
-      "key": "search_keyword",
+      "key": "authenticated_member_id",
       "value": "",
       "type": "string"
     },
     {
-      "key": "identifier",
+      "key": "family_member_id",
       "value": "",
       "type": "string"
     },
     {
-      "key": "member_id",
+      "key": "source_marriage_id",
       "value": "",
       "type": "string"
     },
     {
-      "key": "child_id",
+      "key": "target_marriage_id",
       "value": "",
       "type": "string"
     },
     {
-      "key": "external_spouse_id",
-      "value": "",
-      "type": "string"
-    },
-    {
-      "key": "marriage_id",
-      "value": "",
-      "type": "string"
-    },
-    {
-      "key": "marriage_id_1",
-      "value": "",
-      "type": "string"
-    },
-    {
-      "key": "marriage_id_2",
+      "key": "created_child_id",
       "value": "",
       "type": "string"
     },
@@ -98,126 +72,76 @@
       "type": "string"
     },
     {
-      "key": "root_family_tree_id",
+      "key": "search_keyword",
       "value": "",
       "type": "string"
     },
     {
-      "key": "root_nit",
+      "key": "per_page",
+      "value": "25",
+      "type": "string"
+    },
+    {
+      "key": "workflow_token",
+      "value": "AUTO",
+      "type": "string"
+    },
+    {
+      "key": "new_child_nit",
       "value": "",
       "type": "string"
-    },
+    }
+  ],
+  "event": [
     {
-      "key": "child_nit",
-      "value": "POSTMAN-CHILD-90000001",
-      "type": "string"
-    },
-    {
-      "key": "wf_one_family_tree_id",
-      "value": "8290000001",
-      "type": "string"
-    },
-    {
-      "key": "wf_one_nit",
-      "value": "POSTMAN-WF1-ROOT-90000001",
-      "type": "string"
-    },
-    {
-      "key": "wf_one_member_id",
-      "value": "1",
-      "type": "string"
-    },
-    {
-      "key": "wf_one_marriage_id",
-      "value": "1",
-      "type": "string"
-    },
-    {
-      "key": "wf_one_child_nit",
-      "value": "POSTMAN-WF1-CHILD-90000001",
-      "type": "string"
-    },
-    {
-      "key": "wf_multi_family_tree_id",
-      "value": "8390000001",
-      "type": "string"
-    },
-    {
-      "key": "wf_multi_nit",
-      "value": "POSTMAN-WF2-ROOT-90000001",
-      "type": "string"
-    },
-    {
-      "key": "wf_multi_member_id",
-      "value": "1",
-      "type": "string"
-    },
-    {
-      "key": "wf_multi_marriage_id_1",
-      "value": "1",
-      "type": "string"
-    },
-    {
-      "key": "wf_multi_marriage_id_2",
-      "value": "2",
-      "type": "string"
-    },
-    {
-      "key": "wf_multi_child_nit_1",
-      "value": "POSTMAN-WF2-C1-90000001",
-      "type": "string"
-    },
-    {
-      "key": "wf_multi_child_nit_2",
-      "value": "POSTMAN-WF2-C2-90000001",
-      "type": "string"
-    },
-    {
-      "key": "wf_multi_relation_id",
-      "value": "1",
-      "type": "string"
-    },
-    {
-      "key": "legacy_root_family_tree_id",
-      "value": "8490000001",
-      "type": "string"
-    },
-    {
-      "key": "legacy_root_nit",
-      "value": "POSTMAN-LEGACY-90000001",
-      "type": "string"
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (pm.collectionVariables.get('workflow_token') === 'AUTO') {",
+          "  const workflowToken = Date.now().toString();",
+          "  pm.collectionVariables.set('workflow_token', workflowToken);",
+          "  pm.collectionVariables.set('new_child_nit', 'POSTMAN-CHILD-' + workflowToken);",
+          "}"
+        ]
+      }
     }
   ],
   "item": [
     {
-      "name": "01 - Autentikasi",
-      "description": "**Tujuan folder:** Memverifikasi identitas keluarga menggunakan NIT.\n\n**Cara pakai:** Buat `login_password` sebagai variable bertipe secret di Postman Environment lokal, lalu jalankan login. Jangan menaruh nilainya di collection atau file environment yang di-commit.\n\n**Variabel/body:** Variabel nit dari collection dan login_password dari environment lokal.\n\n**Dihasilkan backend:** Response profil pengguna; endpoint tidak membuat token sesi.\n\n**Status/error umum:** 200 sukses, 401 password salah, 404 NIT tidak ditemukan, 422 payload salah, 503 konfigurasi credential backend belum tersedia.",
+      "name": "01 - Login dan Profil Saya",
+      "description": "**Tujuan:** Membuat credential token, membaca profil berdasarkan token, dan memperbarui data/foto diri.\n\n**Urutan:** Login, Lihat Profil, lalu pilih contoh update JSON atau multipart. PATCH JSON dan POST multipart + _method=PATCH adalah satu endpoint logis yang sama.\n\n**Otorisasi:** Hanya Login tanpa Bearer. Request lain memakai token anggota yang baru login.",
       "item": [
         {
-          "name": "Login dengan NIT",
+          "name": "Login Anggota Inti",
           "request": {
+            "auth": {
+              "type": "noauth"
+            },
             "method": "POST",
             "header": [
               {
                 "key": "Accept",
-                "value": "application/json"
+                "value": "application/json",
+                "type": "text"
               },
               {
                 "key": "Content-Type",
-                "value": "application/json"
+                "value": "application/json",
+                "type": "text"
               }
             ],
-            "description": "**Tujuan:** Login kompatibilitas berdasarkan NIT sumber.\n\n**Cara pakai:** Pilih Postman Environment lokal yang mempunyai variable secret `login_password`, lalu kirim. Jangan mengirim ID teknis sebagai NIT.\n\n**Variabel/body wajib:** Body nit dan password; nilai password tidak disimpan dalam collection.\n\n**Dihasilkan backend:** Profil user dalam data; tidak ada token yang dibuat.\n\n**Status/error:** 200 sukses; 401 password salah; 404 NIT tidak ada; 422 body tidak valid; 503 credential backend belum dikonfigurasi.",
+            "description": "**Untuk apa:** Memverifikasi NIT anggota inti dan password konfigurasi, kemudian membuat token Sanctum yang terikat ke user_id anggota tersebut.\n\n**Cara pakai:** Fresh clone synthetic memakai login_nit DEMO-ROOT-1. Isi login_password pada Postman Environment sebagai secret. device_name hanya label perangkat/token.\n\n**Response penting:** data.authenticated_member adalah identitas pelaku semua API berikutnya. Script menyimpan access_token hanya ke environment dan menyimpan user_id ke authenticated_member_id.\n\n**Status:** 200 berhasil; 401 NIT/password tidak valid; 422 body salah; 429 terlalu banyak percobaan; 503 password backend belum dikonfigurasi.",
+            "url": "{{base_url}}/users/login",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"nit\": \"{{nit}}\",\n  \"password\": \"{{login_password}}\"\n}",
+              "raw": "{\n  \"nit\": \"{{login_nit}}\",\n  \"password\": \"{{login_password}}\",\n  \"device_name\": \"{{device_name}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
-            },
-            "url": "{{base_url}}/users/login"
+            }
           },
           "event": [
             {
@@ -225,186 +149,16 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Status 200', function () {",
-                  "  pm.expect([200]).to.include(pm.response.code);",
-                  "});",
+                  "pm.test('Status 200', function () { pm.expect(pm.response.code).to.eql(200); });",
                   "const body = pm.response.json();",
-                  "pm.test('Profil login tersedia', function () { pm.expect(body.data).to.have.property('nit'); });"
-                ]
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "name": "02 - Silsilah dan Pencarian",
-      "description": "**Tujuan folder:** Membaca tree, mencari anggota/cabang, dan menghitung keturunan tanpa mengubah data.\n\n**Cara pakai:** Mulai dari ID teknis yang diketahui; gunakan search bila ID belum diketahui.\n\n**Variabel/body:** technical_id, search_keyword, dan identifier.\n\n**Dihasilkan backend:** Tree recursive marriages -> children dan ringkasan jumlah anggota.\n\n**Status/error umum:** 200 sukses; 404 data tidak ada; 422 keyword kosong atau identifier ambigu.",
-      "item": [
-        {
-          "name": "Lihat Silsilah berdasarkan ID Teknis",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "description": "**Tujuan:** Membaca tree rekursif berdasarkan family_tree_id teknis.\n\n**Cara pakai:** Isi technical_id lalu kirim request. Response langsung berupa objek person tanpa wrapper data.\n\n**Variabel/body wajib:** Path variable technical_id.\n\n**Dihasilkan backend:** Tree marriages[].spouse dan marriages[].children[] dengan level eksplisit.\n\n**Status/error:** 200 jika ditemukan; 404 jika ID teknis tidak ada.",
-            "url": "{{base_url}}/family-tree/{{technical_id}}"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status 200', function () {",
-                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "pm.test('Token dan authenticated_member tersedia', function () {",
+                  "  pm.expect(body.access_token).to.be.a('string').and.not.empty;",
+                  "  pm.expect(body.token_type).to.eql('Bearer');",
+                  "  pm.expect(body.data.authenticated_member.user_id).to.be.a('number');",
                   "});",
-                  "const body = pm.response.json();",
-                  "pm.test('Kontrak marriages tersedia', function () { pm.expect(body.marriages).to.be.an('array'); });",
-                  "body.marriages.forEach(function (marriage) {",
-                  "  pm.test('Children berada di dalam marriage', function () { pm.expect(marriage.children).to.be.an('array'); });",
-                  "});"
-                ]
-              }
-            }
-          ],
-          "response": []
-        },
-        {
-          "name": "Cari Silsilah",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "description": "**Tujuan:** Mencari anggota berdasarkan ID teknis, NIT, atau nama dan mengembalikan tree.\n\n**Cara pakai:** Isi search_keyword dengan minimal satu karakter.\n\n**Variabel/body wajib:** Query keyword.\n\n**Dihasilkan backend:** Array results berisi tree setiap hasil, maksimal sesuai batas backend.\n\n**Status/error:** 200 sukses; 422 jika keyword kosong.",
-            "url": "{{base_url}}/search?keyword={{search_keyword}}"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status 200', function () {",
-                  "  pm.expect([200]).to.include(pm.response.code);",
-                  "});",
-                  "pm.test('Results berupa array', function () { pm.expect(pm.response.json().results).to.be.an('array'); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Hitung Anggota dalam Cabang",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "description": "**Tujuan:** Menghitung root beserta seluruh keturunannya dari relasi eksplisit.\n\n**Cara pakai:** Isi identifier dengan ID teknis atau NIT yang tidak ambigu.\n\n**Variabel/body wajib:** Path variable identifier.\n\n**Dihasilkan backend:** root_family_tree_id, root_nit, root_name, dan total_members.\n\n**Status/error:** 200 sukses; 404 tidak ditemukan; 422 jika identifier cocok ke dua orang berbeda.",
-            "url": "{{base_url}}/family/count/{{identifier}}"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status 200', function () {",
-                  "  pm.expect([200]).to.include(pm.response.code);",
-                  "});",
-                  "pm.test('Total anggota tersedia', function () { pm.expect(pm.response.json().total_members).to.be.a('number'); });"
-                ]
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "name": "03 - Anggota Keluarga",
-      "description": "**Tujuan folder:** Mengelola lifecycle anggota inti melalui endpoint canonical.\n\n**Cara pakai:** Daftar atau lihat dulu data; create hanya untuk root; child dibuat dari folder Anak dan Relasi.\n\n**Variabel/body:** member_id, root_family_tree_id, root_nit, serta body profil.\n\n**Dihasilkan backend:** user_id, level root, provenance, pagination, dan normalisasi graph setelah delete.\n\n**Status/error umum:** 200/201 sukses; 404 tidak ada; 409 masih direferensikan; 422 validasi.\n\n**Peringatan tulis:** POST, PATCH, dan DELETE mengubah database. Pastikan environment dan record benar.",
-      "item": [
-        {
-          "name": "Daftar Anggota Inti",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "description": "**Tujuan:** Mendaftar anggota inti dengan filter dan pagination.\n\n**Cara pakai:** Ubah search_keyword atau hapus nilainya untuk daftar lebih luas.\n\n**Variabel/body wajib:** Query keyword opsional dan per_page 1-100.\n\n**Dihasilkan backend:** Wrapper data serta meta pagination.\n\n**Status/error:** 200 sukses; 422 query tidak valid.",
-            "url": "{{base_url}}/family-members?keyword={{search_keyword}}&per_page=25"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status 200', function () {",
-                  "  pm.expect([200]).to.include(pm.response.code);",
-                  "});",
-                  "const body = pm.response.json();",
-                  "pm.test('Pagination tersedia', function () { pm.expect(body.meta).to.have.keys('current_page','per_page','last_page','total'); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Buat Root Keluarga",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "description": "**Tujuan:** Membuat root keluarga baru dengan NIT dan ID teknis terpisah.\n\n**Cara pakai:** Reset workflow_token ke AUTO bila ingin nilai unik baru, lalu kirim sekali.\n\n**Variabel/body wajib:** family_tree_id berupa digit root, nit unik, dan full_name.\n\n**Dihasilkan backend:** user_id, level 1, source user_input, verification_status unverified.\n\n**Status/error:** 201 sukses; 422 bila ID/NIT duplikat atau format salah.\n\n**Peringatan tulis:** Membuat record anggota baru pada database aktif.",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"family_tree_id\": \"{{root_family_tree_id}}\",\n  \"nit\": \"{{root_nit}}\",\n  \"full_name\": \"Root Postman {{workflow_token}}\",\n  \"address\": null,\n  \"birth_year\": null\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": "{{base_url}}/family-members"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status 201', function () {",
-                  "  pm.expect([201]).to.include(pm.response.code);",
-                  "});",
-                  "if (pm.response.code === 201) {",
-                  "  const data = pm.response.json().data;",
-                  "  pm.collectionVariables.set('member_id', String(data.user_id));",
-                  "  pm.collectionVariables.set('technical_id', data.family_tree_id);",
-                  "  pm.collectionVariables.set('nit', data.nit);",
+                  "if (pm.response.code === 200 && body.access_token && body.data && body.data.authenticated_member) {",
+                  "  pm.environment.set('access_token', body.access_token);",
+                  "  pm.collectionVariables.set('authenticated_member_id', String(body.data.authenticated_member.user_id));",
                   "}"
                 ]
               }
@@ -412,17 +166,28 @@
           ]
         },
         {
-          "name": "Lihat Profil dan Provenance",
+          "name": "Lihat Profil Saya",
           "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
             "method": "GET",
             "header": [
               {
                 "key": "Accept",
-                "value": "application/json"
+                "value": "application/json",
+                "type": "text"
               }
             ],
-            "description": "**Tujuan:** Melihat profil anggota termasuk NIT, source, halaman sumber, catatan, dan status verifikasi.\n\n**Cara pakai:** Isi member_id dari daftar anggota atau response create.\n\n**Variabel/body wajib:** Path variable member_id.\n\n**Dihasilkan backend:** Proyeksi profil lengkap; tidak ada field yang diubah.\n\n**Status/error:** 200 sukses; 404 jika user tidak ada.",
-            "url": "{{base_url}}/family-members/{{member_id}}"
+            "description": "**Untuk apa:** Mengambil profil milik token tanpa ID path.\n\n**Cara pakai:** Jalankan sesudah Login. Cocok untuk mengisi state user/session frontend.\n\n**Response:** user_id, NIT sumber, ID teknis, level, nama, alamat, tahun lahir, avatar, avatar_url, dan metadata sumber.\n\n**Status:** 200 berhasil; 401 token tidak ada/kedaluwarsa/dicabut; 403 token bukan anggota inti atau ability kurang.",
+            "url": "{{base_url}}/profile"
           },
           "event": [
             {
@@ -430,298 +195,53 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Status 200', function () {",
-                  "  pm.expect([200]).to.include(pm.response.code);",
-                  "});",
-                  "pm.test('Provenance tersedia', function () { pm.expect(pm.response.json()).to.have.property('verification_status'); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Perbarui Profil Anggota",
-          "request": {
-            "method": "PATCH",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "description": "**Tujuan:** Memperbarui fakta profil tanpa mengubah struktur graph.\n\n**Cara pakai:** Pilih member_id, lalu kirim hanya field profil yang memang dikoreksi.\n\n**Variabel/body wajib:** Salah satu dari nit, full_name, address, birth_year, atau avatar; field struktural dilarang.\n\n**Dihasilkan backend:** source menjadi user_input dan verification_status menjadi unverified.\n\n**Status/error:** 200 sukses; 404 tidak ada; 422 field terlarang/NIT duplikat.\n\n**Peringatan tulis:** Menimpa fakta profil pada record yang dipilih.",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"full_name\": \"Nama Hasil Pemeriksaan {{workflow_token}}\",\n  \"address\": \"Alamat diperbarui melalui Postman\",\n  \"birth_year\": null\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": "{{base_url}}/family-members/{{member_id}}"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status 200', function () {",
-                  "  pm.expect([200]).to.include(pm.response.code);",
-                  "});",
-                  "pm.test('Status kembali unverified', function () { pm.expect(pm.response.json().data.verification_status).to.eql('unverified'); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Hapus Anggota Tanpa Relasi",
-          "request": {
-            "method": "DELETE",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "description": "**Tujuan:** Menghapus anggota yang tidak lagi mempunyai relasi struktural.\n\n**Cara pakai:** Pastikan detail, marriage, dan child sudah kosong sebelum mengirim.\n\n**Variabel/body wajib:** Path member_id dan query confirm=true.\n\n**Dihasilkan backend:** Normalisasi ID/level graph tersisa setelah delete.\n\n**Status/error:** 200 sukses; 404 tidak ada; 409 masih mempunyai/dipakai relasi; 422 tanpa konfirmasi atau repair gagal.\n\n**Peringatan tulis:** Penghapusan permanen. Jalankan hanya pada record yang benar dan database yang telah dibackup.",
-            "url": "{{base_url}}/family-members/{{member_id}}?confirm=true"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status 200', function () {",
-                  "  pm.expect([200]).to.include(pm.response.code);",
-                  "});"
-                ]
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "name": "04 - Pernikahan",
-      "description": "**Tujuan folder:** Membuat, melihat, melengkapi, memperbarui, dan menghapus pernikahan.\n\n**Cara pakai:** Mulai dari daftar marriage anggota; gunakan tepat satu sumber pasangan pada create/update.\n\n**Variabel/body:** member_id, marriage_id, dan salah satu spouse/spouse_id/spouse_unknown.\n\n**Dihasilkan backend:** marriage_id, marriage_order, ID teknis pasangan, level pasangan, dan compact order setelah delete.\n\n**Status/error umum:** 200/201 sukses; 404 tidak ada; 409 marriage masih punya anak; 422 pasangan tidak eligible.\n\n**Peringatan tulis:** POST, PATCH, dan DELETE mengubah relasi serta dapat menghapus pasangan eksternal yang tak lagi direferensikan.",
-      "item": [
-        {
-          "name": "Daftar Pernikahan Anggota",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "description": "**Tujuan:** Mendaftar marriage milik satu anggota beserta spouse dan children.\n\n**Cara pakai:** Isi member_id anggota inti.\n\n**Variabel/body wajib:** Path variable member_id.\n\n**Dihasilkan backend:** Array data dengan marriage_id, order, spouse, children, dan provenance.\n\n**Status/error:** 200 sukses; 404 jika anggota tidak ada.",
-            "url": "{{base_url}}/family-members/{{member_id}}/marriages"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status 200', function () {",
-                  "  pm.expect([200]).to.include(pm.response.code);",
-                  "});",
-                  "pm.test('Data marriages berupa array', function () { pm.expect(pm.response.json().data).to.be.an('array'); });",
-                  "const marriages = pm.response.json().data || [];",
-                  "if (marriages[0]) { pm.collectionVariables.set('marriage_id', String(marriages[0].marriage_id)); }",
-                  "if (marriages[0] && marriages[0].children[0]) { pm.collectionVariables.set('relation_id', String(marriages[0].children[0].relation_id)); }"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Buat Pernikahan dengan Pasangan Baru",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "description": "**Tujuan:** Membuat marriage sekaligus record pasangan eksternal.\n\n**Cara pakai:** Pastikan member_id menunjuk anggota inti dan kirim objek spouse.\n\n**Variabel/body wajib:** member_id dan spouse.full_name; address/birth_year opsional.\n\n**Dihasilkan backend:** marriage_id, marriage_order, user_id pasangan, ID teknis pasangan, dan level.\n\n**Status/error:** 201 sukses; 404 member tidak ada; 422 pasangan/alias tidak valid.\n\n**Peringatan tulis:** Membuat marriage dan record pasangan baru.",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"member_id\": {{member_id}},\n  \"spouse\": {\n    \"full_name\": \"Pasangan Postman {{workflow_token}}\",\n    \"address\": null,\n    \"birth_year\": null\n  }\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": "{{base_url}}/marriages"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status 201', function () {",
-                  "  pm.expect([201]).to.include(pm.response.code);",
-                  "});",
-                  "if (pm.response.code === 201) { pm.collectionVariables.set('marriage_id', String(pm.response.json().data.marriage_id)); }"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Buat Pernikahan dengan Pasangan Eksternal Tersimpan",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "description": "**Tujuan:** Menghubungkan anggota dengan calon pasangan eksternal yang sudah tersimpan.\n\n**Cara pakai:** Buat calon pasangan lewat endpoint kompatibilitas users/no-tree, lalu pakai ID hasilnya.\n\n**Variabel/body wajib:** member_id dan external_spouse_id yang is_family_member=false serta belum dipakai.\n\n**Dihasilkan backend:** marriage_id/order dan ID teknis/level pasangan.\n\n**Status/error:** 201 sukses; 404 ID tidak ada; 422 spouse anggota inti, sudah dipakai, atau relasi terlarang.\n\n**Peringatan tulis:** Membuat relasi marriage pada dua record yang sudah ada.",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"member_id\": {{member_id}},\n  \"spouse_id\": {{external_spouse_id}}\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": "{{base_url}}/marriages"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status 201', function () {",
-                  "  pm.expect([201]).to.include(pm.response.code);",
-                  "});",
-                  "if (pm.response.code === 201) { pm.collectionVariables.set('marriage_id', String(pm.response.json().data.marriage_id)); }"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Buat Pernikahan dengan Pasangan Tidak Diketahui",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "description": "**Tujuan:** Mencatat konteks pernikahan ketika identitas pasangan belum diketahui.\n\n**Cara pakai:** Gunakan hanya jika sumber memang tidak mencantumkan pasangan.\n\n**Variabel/body wajib:** member_id dan spouse_unknown=true.\n\n**Dihasilkan backend:** marriage_id/order dengan spouse null dan status belum terverifikasi.\n\n**Status/error:** 201 sukses; 404 member tidak ada; 422 sumber pasangan bertabrakan.\n\n**Peringatan tulis:** Membuat marriage unresolved yang harus ditinjau.",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"member_id\": {{member_id}},\n  \"spouse_unknown\": true\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": "{{base_url}}/marriages"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status 201', function () {",
-                  "  pm.expect([201]).to.include(pm.response.code);",
-                  "});",
-                  "if (pm.response.code === 201) { pm.collectionVariables.set('marriage_id', String(pm.response.json().data.marriage_id)); }"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Lihat Detail Pernikahan",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "description": "**Tujuan:** Melihat member, spouse, anak, order, dan provenance satu marriage.\n\n**Cara pakai:** Isi marriage_id dari response create atau daftar marriage.\n\n**Variabel/body wajib:** Path variable marriage_id.\n\n**Dihasilkan backend:** Objek data marriage dengan children yang menyertakan relation_id.\n\n**Status/error:** 200 sukses; 404 tidak ditemukan.",
-            "url": "{{base_url}}/marriages/{{marriage_id}}"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status 200', function () {",
-                  "  pm.expect([200]).to.include(pm.response.code);",
-                  "});",
+                  "pm.test('Status 200', function () { pm.expect(pm.response.code).to.eql(200); });",
                   "const data = pm.response.json().data;",
-                  "pm.test('Detail marriage lengkap', function () { pm.expect(data).to.have.keys('marriage_id','member_id','marriage_order','member','spouse','children','source','source_page','verification_status'); });",
-                  "if (data.children[0]) { pm.collectionVariables.set('relation_id', String(data.children[0].relation_id)); }"
+                  "pm.test('Profil sesuai identitas token', function () {",
+                  "  pm.expect(String(data.user_id)).to.eql(pm.collectionVariables.get('authenticated_member_id'));",
+                  "});"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Perbarui atau Lengkapi Pasangan Eksternal",
+          "name": "Perbarui Data Profil Saya (JSON)",
           "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
             "method": "PATCH",
             "header": [
               {
                 "key": "Accept",
-                "value": "application/json"
+                "value": "application/json",
+                "type": "text"
               },
               {
                 "key": "Content-Type",
-                "value": "application/json"
+                "value": "application/json",
+                "type": "text"
               }
             ],
-            "description": "**Tujuan:** Memperbarui profil pasangan eksternal atau melengkapi marriage dengan spouse null.\n\n**Cara pakai:** Pilih marriage_id; kirim objek spouse. Untuk spouse null, full_name wajib.\n\n**Variabel/body wajib:** Tepat satu objek spouse atau spouse_id; member_id dan marriage_order dilarang.\n\n**Dihasilkan backend:** Pasangan baru bila sebelumnya unknown, provenance unverified, serta ID/level kontekstual.\n\n**Status/error:** 200 sukses; 404 marriage tidak ada; 422 mencoba mengganti spouse terhubung/field salah.\n\n**Peringatan tulis:** Mengubah profil pasangan atau menghubungkan spouse ke marriage.",
+            "description": "**Untuk apa:** Mengubah full_name, address, birth_year, atau menghapus foto milik sendiri.\n\n**Cara pakai:** Kirim minimal satu field. Bila key avatar tidak dikirim, foto lama tetap. Untuk menghapus foto, kirim avatar: null.\n\n**Dilarang:** NIT, ID teknis, level, parent, urutan anak, dan status anggota tidak dapat diubah.\n\n**Status:** 200 berhasil; 401/403 autentikasi; 422 payload kosong atau field tidak valid.",
+            "url": "{{base_url}}/profile",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"spouse\": {\n    \"full_name\": \"Nama Pasangan Hasil Pemeriksaan\",\n    \"address\": \"Alamat pasangan diperbarui\",\n    \"birth_year\": null\n  }\n}",
+              "raw": "{\n  \"address\": \"Alamat profil demo dari Postman\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
-            },
-            "url": "{{base_url}}/marriages/{{marriage_id}}"
+            }
           },
           "event": [
             {
@@ -729,73 +249,59 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Status 200', function () {",
-                  "  pm.expect([200]).to.include(pm.response.code);",
-                  "});"
+                  "pm.test('Status 200', function () { pm.expect(pm.response.code).to.eql(200); });"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Hapus Pernikahan Kosong",
+          "name": "Perbarui Profil dan Foto Saya (Multipart)",
           "request": {
-            "method": "DELETE",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "description": "**Tujuan:** Menghapus marriage yang tidak mempunyai child relation.\n\n**Cara pakai:** Periksa detail marriage dan pastikan children kosong.\n\n**Variabel/body wajib:** Path variable marriage_id.\n\n**Dihasilkan backend:** Compact marriage_order dan pembangunan ulang ID teknis cabang tersisa.\n\n**Status/error:** 200 sukses; 404 tidak ada; 409 masih memiliki anak; 422 repair graph gagal.\n\n**Peringatan tulis:** Penghapusan permanen dan dapat menghapus record spouse eksternal yang tak lagi direferensikan.",
-            "url": "{{base_url}}/marriages/{{marriage_id}}"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status 200', function () {",
-                  "  pm.expect([200]).to.include(pm.response.code);",
-                  "});"
-                ]
-              }
-            }
-          ],
-          "response": []
-        }
-      ]
-    },
-    {
-      "name": "05 - Anak dan Relasi",
-      "description": "**Tujuan folder:** Menambahkan anak dan mengoreksi marriage asal melalui relation_id.\n\n**Cara pakai:** Tambah child dari path parent, ambil relation_id dari detail marriage, lalu koreksi bila diperlukan.\n\n**Variabel/body:** member_id/parent_id, marriage_id, relation_id, dan profil child.\n\n**Dihasilkan backend:** Record user+relation, child_order per marriage, ID teknis, level, dan normalisasi setelah koreksi.\n\n**Status/error umum:** 200/201 sukses; 404 tidak ada; 422 marriage salah, batas order, atau graph gagal.\n\n**Peringatan tulis:** POST dan PATCH mengubah graph serta ID teknis turunan.",
-      "item": [
-        {
-          "name": "Tambah Anak ke Pernikahan",
-          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
             "method": "POST",
             "header": [
               {
                 "key": "Accept",
-                "value": "application/json"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
+                "value": "application/json",
+                "type": "text"
               }
             ],
-            "description": "**Tujuan:** Membuat child anggota inti dalam marriage yang eksplisit.\n\n**Cara pakai:** Pastikan marriage_id dimiliki member_id pada path.\n\n**Variabel/body wajib:** Path member_id; body marriage_id dan full_name; nit/address/birth_year opsional.\n\n**Dihasilkan backend:** user_id, record parent_child_relation, child_order, family_tree_id, level, dan provenance.\n\n**Status/error:** 201 sukses; 404 parent/marriage tidak ada; 422 marriage bukan milik parent atau NIT duplikat.\n\n**Peringatan tulis:** Membuat orang dan relasi baru pada graph.",
+            "description": "**Untuk apa:** Mengirim perubahan profil dan file avatar dalam satu request. POST ini memakai _method=PATCH, sehingga tetap merepresentasikan route PATCH /profile, bukan membuat profil baru.\n\n**Cara pakai:** Pertahankan _method=PATCH. Field avatar sengaja disabled; aktifkan lalu pilih file bila ingin mengganti foto. Tanpa file, foto lama tetap.\n\n**Batas file:** Maksimum 5 MB; hanya JPG, JPEG, PNG, atau WebP.\n\n**Status:** 200 berhasil; 401/403 autentikasi; 422 file terlalu besar/format salah atau payload tidak valid.",
+            "url": "{{base_url}}/profile",
             "body": {
-              "mode": "raw",
-              "raw": "{\n  \"marriage_id\": {{marriage_id}},\n  \"nit\": \"{{child_nit}}\",\n  \"full_name\": \"Anak Postman {{workflow_token}}\",\n  \"address\": null,\n  \"birth_year\": null\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "_method",
+                  "value": "PATCH",
+                  "type": "text",
+                  "description": "Wajib agar Laravel memproses request sebagai PATCH /profile."
+                },
+                {
+                  "key": "address",
+                  "value": "Alamat profil multipart dari Postman",
+                  "type": "text",
+                  "description": "Contoh field data; boleh diganti dengan full_name atau birth_year."
+                },
+                {
+                  "key": "avatar",
+                  "type": "file",
+                  "src": "",
+                  "disabled": true,
+                  "description": "Opsional. Aktifkan untuk memilih JPG/JPEG/PNG/WebP maksimum 5 MB."
                 }
-              }
-            },
-            "url": "{{base_url}}/family-members/{{member_id}}/children"
+              ]
+            }
           },
           "event": [
             {
@@ -803,101 +309,199 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Status 201', function () {",
-                  "  pm.expect([201]).to.include(pm.response.code);",
-                  "});",
-                  "if (pm.response.code === 201) { pm.collectionVariables.set('child_id', String(pm.response.json().data.user_id)); }"
+                  "pm.test('Status 200', function () { pm.expect(pm.response.code).to.eql(200); });"
                 ]
               }
             }
           ]
-        },
-        {
-          "name": "Lihat Relasi Anak",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "description": "**Tujuan:** Melihat parent, child, marriage asal, order, dan profil child.\n\n**Cara pakai:** Ambil relation_id dari detail/daftar marriage.\n\n**Variabel/body wajib:** Path variable relation_id.\n\n**Dihasilkan backend:** Objek data relation dan child lengkap dengan provenance.\n\n**Status/error:** 200 sukses; 404 relasi tidak ditemukan.",
-            "url": "{{base_url}}/parent-child-relations/{{relation_id}}"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status 200', function () {",
-                  "  pm.expect([200]).to.include(pm.response.code);",
-                  "});",
-                  "pm.test('Relasi lengkap', function () { pm.expect(pm.response.json().data).to.have.keys('relation_id','parent_id','child_id','marriage_id','child_order','child'); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Pindahkan Anak ke Pernikahan yang Benar",
-          "request": {
-            "method": "PATCH",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "description": "**Tujuan:** Mengoreksi asal pernikahan child tanpa mengedit ID/order secara manual.\n\n**Cara pakai:** Pastikan marriage tujuan dimiliki parent yang sama; kirim relation_id dan target marriage_id.\n\n**Variabel/body wajib:** Path relation_id; body marriage_id wajib.\n\n**Dihasilkan backend:** Order append pada target, compact/repair graph, ID teknis dan level baru, status unverified.\n\n**Status/error:** 200 termasuk jika target sama; 404 tidak ada; 422 parent berbeda, limit order, atau repair gagal.\n\n**Peringatan tulis:** Memindahkan cabang anak dan dapat mengubah banyak ID teknis turunannya.",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"marriage_id\": {{marriage_id_2}}\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": "{{base_url}}/parent-child-relations/{{relation_id}}"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status 200', function () {",
-                  "  pm.expect([200]).to.include(pm.response.code);",
-                  "});"
-                ]
-              }
-            }
-          ],
-          "response": []
         }
       ]
     },
     {
-      "name": "06 - Laporan",
-      "description": "**Tujuan folder:** Mengunduh snapshot data anggota untuk audit.\n\n**Cara pakai:** Kirim request dan simpan response sebagai file xlsx.\n\n**Variabel/body:** Tidak ada body; base_url harus benar.\n\n**Dihasilkan backend:** Workbook dengan ID teknis, NIT, level, profil, source, status, dan halaman sumber.\n\n**Status/error umum:** 200 file berhasil; 500 bila driver export bermasalah.",
+      "name": "02 - Tree dan Daftar Keluarga",
+      "description": "**Tujuan:** Membaca subtree aktor, jumlah keturunan, daftar seluruh anggota pada keluarga yang sama, detail member, dan export scoped.\n\n**Scope:** Semua data ditentukan dari token. family-tree dimulai dari anggota login, sedangkan family-members mencakup komponen keluarga yang sama untuk pencarian/CRUD.\n\n**Workflow synthetic:** Daftar Anggota menangkap DEMO-CHILD-1 sebagai family_member_id untuk request detail.",
       "item": [
         {
-          "name": "Ekspor Anggota ke Excel",
+          "name": "Lihat Tree dari Anggota Login",
           "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
             "method": "GET",
             "header": [
               {
                 "key": "Accept",
-                "value": "application/json"
+                "value": "application/json",
+                "type": "text"
               }
             ],
-            "description": "**Tujuan:** Mengunduh data anggota inti beserta provenance.\n\n**Cara pakai:** Kirim request lalu gunakan Save Response to File di Postman.\n\n**Variabel/body wajib:** Tidak ada body atau variable selain base_url.\n\n**Dihasilkan backend:** File silsilah-kh-ibrohim-ghozali.xlsx.\n\n**Status/error:** 200 sukses; error server bila export gagal.",
+            "description": "**Untuk apa:** Mengambil subtree keturunan mulai tepat dari anggota pemilik token.\n\n**Cara pakai:** Tidak ada ID atau NIT pada URL. Ganti identitas tree dengan login memakai NIT anggota inti lain.\n\n**Struktur:** Setiap orang mempunyai marriages; setiap marriage mempunyai spouse dan children, sehingga anak dari pasangan berbeda tidak tercampur.\n\n**Status:** 200 berhasil; 401/403 autentikasi.",
+            "url": "{{base_url}}/family-tree"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.expect(pm.response.code).to.eql(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Root subtree adalah anggota login', function () {",
+                  "  pm.expect(String(body.meta.subtree_root_id)).to.eql(pm.collectionVariables.get('authenticated_member_id'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Hitung Subtree Anggota Login",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "description": "**Untuk apa:** Menghitung anggota inti dalam subtree keturunan pemilik token.\n\n**Catatan:** Hasil dapat lebih kecil daripada total family-members karena daftar keluarga mencakup kerabat dalam komponen yang sama, sedangkan count dimulai dari aktor.\n\n**Status:** 200 berhasil; 401/403 autentikasi.",
+            "url": "{{base_url}}/family/count"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.expect(pm.response.code).to.eql(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Daftar atau Cari Anggota Satu Keluarga",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "description": "**Untuk apa:** Menampilkan seluruh anggota inti dalam keluarga yang sama dengan aktor, bukan hanya keturunannya.\n\n**Pencarian:** keyword opsional mencari family_tree_id, NIT, atau nama. Kosongkan search_keyword untuk semua. per_page 1-100.\n\n**Workflow:** Script memilih DEMO-CHILD-1 pada fresh synthetic; bila tidak ada, memilih kerabat pertama selain aktor sebagai family_member_id.\n\n**Status:** 200 berhasil; 401/403 autentikasi; 422 query tidak valid.",
+            "url": "{{base_url}}/family-members?keyword={{search_keyword}}&per_page={{per_page}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.expect(pm.response.code).to.eql(200); });",
+                  "const body = pm.response.json();",
+                  "const actorId = Number(pm.collectionVariables.get('authenticated_member_id'));",
+                  "const members = Array.isArray(body.data) ? body.data : [];",
+                  "const target = members.find(function (member) { return member.nit === 'DEMO-CHILD-1'; })",
+                  "  || members.find(function (member) { return Number(member.user_id) !== actorId; })",
+                  "  || members[0];",
+                  "if (target) { pm.collectionVariables.set('family_member_id', String(target.user_id)); }",
+                  "pm.test('Daftar dan metadata scope tersedia', function () {",
+                  "  pm.expect(body.meta.authenticated_member_id).to.eql(actorId);",
+                  "  pm.expect(members).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Detail Anggota Keluarga",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "description": "**Untuk apa:** Membaca fakta satu anggota berdasarkan user_id teknis.\n\n**Cara pakai:** Jalankan Daftar Anggota terlebih dahulu agar family_member_id terisi. ID hanya memilih target; hak akses tetap berasal dari token.\n\n**Status:** 200 berhasil; 401/403 autentikasi atau target beda keluarga; 404 ID tidak ditemukan.",
+            "url": "{{base_url}}/family-members/{{family_member_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.expect(pm.response.code).to.eql(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Export Anggota Keluarga Login",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "type": "text"
+              }
+            ],
+            "description": "**Untuk apa:** Mengunduh XLSX berisi anggota inti yang berada dalam keluarga pemilik token.\n\n**Cara pakai:** Gunakan Send and Download di Postman. Filename memuat user_id aktor.\n\n**Keamanan:** Export tidak global dan tetap membawa data pribadi; simpan hanya di lokasi lokal yang aman.\n\n**Status:** 200 file berhasil; 401/403 autentikasi.",
             "url": "{{base_url}}/export-users"
           },
           "event": [
@@ -906,8 +510,9 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Status 200', function () {",
-                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "pm.test('Status 200', function () { pm.expect(pm.response.code).to.eql(200); });",
+                  "pm.test('Response berupa file XLSX', function () {",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');",
                   "});"
                 ]
               }
@@ -917,568 +522,496 @@
       ]
     },
     {
-      "name": "80 - Alur Contoh",
-      "description": "**Tujuan folder:** Menjalankan skenario end-to-end satu pasangan, beberapa pasangan, dan koreksi relasi.\n\n**Cara pakai:** Jalankan tiap subfolder berurutan. Jalankan workflow beberapa pasangan sebelum workflow koreksi.\n\n**Variabel/body:** Reset workflow_token menjadi AUTO untuk dataset baru.\n\n**Dihasilkan backend:** Variable wf_one_* dan wf_multi_* ditangkap otomatis dari response.\n\n**Status/error umum:** Setiap langkah menguji 200/201; 422 biasanya berarti variable/data tidak lagi cocok.\n\n**Peringatan tulis:** Seluruh workflow menambah atau mengubah data. Hanya jalankan pada database lokal/staging.",
+      "name": "03 - Workflow CRUD Keluarga",
+      "description": "**Tujuan:** Contoh end-to-end pada fresh synthetic database tanpa membuat root baru atau calon pasangan terpisah.\n\n**Urutan wajib:** daftar marriage root, buat marriage kedua, tambah child pada marriage pertama, lihat marriage pertama, update spouse/child, baca dan pindahkan relation, hapus child, lalu hapus marriage kedua.\n\n**Perhatian:** Request mutation menulis database. Gunakan workflow_token baru atau migrate:fresh --seed sebelum mengulang.",
       "item": [
         {
-          "name": "A - Satu Pasangan",
-          "description": "**Tujuan folder:** Membuat root, satu marriage, satu child, lalu memeriksa tree.\n\n**Cara pakai:** Jalankan langkah 1 sampai 4 secara berurutan.\n\n**Variabel/body:** wf_one_* diinisialisasi otomatis dari workflow_token.\n\n**Dihasilkan backend:** member_id, marriage_id, child ID teknis/level, dan tree.\n\n**Status/error umum:** 201 pada tiga create; 200 pada GET tree.\n\n**Peringatan tulis:** Membuat tiga record struktural pada database.",
-          "item": [
-            {
-              "name": "1. Buat Root",
-              "request": {
-                "method": "POST",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "description": "**Tujuan:** Langkah 1: membuat root khusus workflow satu pasangan.\n\n**Cara pakai:** Pastikan workflow_token sudah unik, lalu kirim.\n\n**Variabel/body wajib:** wf_one_family_tree_id, wf_one_nit, full_name.\n\n**Dihasilkan backend:** wf_one_member_id ditangkap dari response.\n\n**Status/error:** 201 sukses; 422 duplikat/format salah.\n\n**Peringatan tulis:** Membuat root baru.",
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"family_tree_id\": \"{{wf_one_family_tree_id}}\",\n  \"nit\": \"{{wf_one_nit}}\",\n  \"full_name\": \"Workflow Satu Pasangan {{workflow_token}}\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                },
-                "url": "{{base_url}}/family-members"
-              },
-              "event": [
+          "name": "1. Daftar Pernikahan Anggota Login",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
                 {
-                  "listen": "test",
-                  "script": {
-                    "type": "text/javascript",
-                    "exec": [
-                      "pm.test('Status 201', function () {",
-                      "  pm.expect([201]).to.include(pm.response.code);",
-                      "});",
-                      "if (pm.response.code === 201) { pm.collectionVariables.set('wf_one_member_id', String(pm.response.json().data.user_id)); }"
-                    ]
-                  }
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
                 }
               ]
             },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "description": "**Untuk apa:** Melihat semua marriage milik anggota login beserta spouse dan children.\n\n**Workflow:** Dataset synthetic sudah mempunyai satu marriage. Script menyimpan marriage pertama sebagai source_marriage_id.\n\n**Status:** 200 berhasil; 401/403 autentikasi; 404 member tidak ada.",
+            "url": "{{base_url}}/family-members/{{authenticated_member_id}}/marriages"
+          },
+          "event": [
             {
-              "name": "2. Buat Pernikahan Pertama",
-              "request": {
-                "method": "POST",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "description": "**Tujuan:** Langkah 2: membuat pasangan dan marriage pertama root workflow.\n\n**Cara pakai:** Jalankan setelah root berhasil.\n\n**Variabel/body wajib:** wf_one_member_id dan spouse.full_name.\n\n**Dihasilkan backend:** wf_one_marriage_id ditangkap; order dan ID pasangan dihitung backend.\n\n**Status/error:** 201 sukses; 422 jika member/spouse tidak valid.\n\n**Peringatan tulis:** Membuat spouse dan marriage.",
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"member_id\": {{wf_one_member_id}},\n  \"spouse\": {\n    \"full_name\": \"Pasangan Workflow Satu {{workflow_token}}\"\n  }\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                },
-                "url": "{{base_url}}/marriages"
-              },
-              "event": [
-                {
-                  "listen": "test",
-                  "script": {
-                    "type": "text/javascript",
-                    "exec": [
-                      "pm.test('Status 201', function () {",
-                      "  pm.expect([201]).to.include(pm.response.code);",
-                      "});",
-                      "if (pm.response.code === 201) { pm.collectionVariables.set('wf_one_marriage_id', String(pm.response.json().data.marriage_id)); }"
-                    ]
-                  }
-                }
-              ]
-            },
-            {
-              "name": "3. Tambah Anak",
-              "request": {
-                "method": "POST",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "description": "**Tujuan:** Langkah 3: menambah anak ke marriage pertama.\n\n**Cara pakai:** Jalankan setelah wf_one_marriage_id tertangkap.\n\n**Variabel/body wajib:** wf_one_member_id, wf_one_marriage_id, dan child profile.\n\n**Dihasilkan backend:** Child order 1, ID teknis, level, dan relation.\n\n**Status/error:** 201 sukses; 422 konteks marriage/NIT salah.\n\n**Peringatan tulis:** Membuat child dan relasi.",
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"marriage_id\": {{wf_one_marriage_id}},\n  \"nit\": \"{{wf_one_child_nit}}\",\n  \"full_name\": \"Anak Workflow Satu {{workflow_token}}\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                },
-                "url": "{{base_url}}/family-members/{{wf_one_member_id}}/children"
-              },
-              "event": [
-                {
-                  "listen": "test",
-                  "script": {
-                    "type": "text/javascript",
-                    "exec": [
-                      "pm.test('Status 201', function () {",
-                      "  pm.expect([201]).to.include(pm.response.code);",
-                      "});"
-                    ]
-                  }
-                }
-              ]
-            },
-            {
-              "name": "4. Verifikasi Tree",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  }
-                ],
-                "description": "**Tujuan:** Langkah 4: memastikan child berada di marriage pertama.\n\n**Cara pakai:** Jalankan setelah child berhasil dibuat.\n\n**Variabel/body wajib:** wf_one_family_tree_id.\n\n**Dihasilkan backend:** Tree satu marriage dan satu child.\n\n**Status/error:** 200 sukses; test gagal jika grouping salah.",
-                "url": "{{base_url}}/family-tree/{{wf_one_family_tree_id}}"
-              },
-              "event": [
-                {
-                  "listen": "test",
-                  "script": {
-                    "type": "text/javascript",
-                    "exec": [
-                      "pm.test('Status 200', function () {",
-                      "  pm.expect([200]).to.include(pm.response.code);",
-                      "});",
-                      "const body = pm.response.json();",
-                      "pm.test('Satu marriage', function () { pm.expect(body.marriages).to.have.length(1); });",
-                      "pm.test('Satu child pada marriage pertama', function () { pm.expect(body.marriages[0].children).to.have.length(1); });"
-                    ]
-                  }
-                }
-              ]
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.expect(pm.response.code).to.eql(200); });",
+                  "const marriages = pm.response.json().data;",
+                  "pm.test('Marriage sumber tersedia', function () { pm.expect(marriages).to.be.an('array').and.not.empty; });",
+                  "if (marriages.length > 0) { pm.collectionVariables.set('source_marriage_id', String(marriages[0].marriage_id)); }"
+                ]
+              }
             }
           ]
         },
         {
-          "name": "B - Beberapa Pasangan",
-          "description": "**Tujuan folder:** Membuktikan setiap marriage menyimpan child branch sendiri.\n\n**Cara pakai:** Jalankan langkah 1 sampai 6 berurutan.\n\n**Variabel/body:** wf_multi_* diinisialisasi/capture otomatis.\n\n**Dihasilkan backend:** Dua marriage, dua child order 1, dan relation_id child pertama.\n\n**Status/error umum:** 201 untuk create dan 200 untuk verifikasi.\n\n**Peringatan tulis:** Membuat root, dua spouse, dua marriage, dan dua child.",
-          "item": [
-            {
-              "name": "1. Buat Root",
-              "request": {
-                "method": "POST",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "description": "**Tujuan:** Langkah 1: membuat root workflow multi pasangan.\n\n**Cara pakai:** Gunakan token unik dan kirim sekali.\n\n**Variabel/body wajib:** wf_multi_family_tree_id, wf_multi_nit, full_name.\n\n**Dihasilkan backend:** wf_multi_member_id.\n\n**Status/error:** 201 sukses; 422 duplikat.\n\n**Peringatan tulis:** Membuat root baru.",
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"family_tree_id\": \"{{wf_multi_family_tree_id}}\",\n  \"nit\": \"{{wf_multi_nit}}\",\n  \"full_name\": \"Workflow Multi Pasangan {{workflow_token}}\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                },
-                "url": "{{base_url}}/family-members"
-              },
-              "event": [
+          "name": "2. Tambah Pernikahan Kedua",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
                 {
-                  "listen": "test",
-                  "script": {
-                    "type": "text/javascript",
-                    "exec": [
-                      "pm.test('Status 201', function () {",
-                      "  pm.expect([201]).to.include(pm.response.code);",
-                      "});",
-                      "if (pm.response.code === 201) { pm.collectionVariables.set('wf_multi_member_id', String(pm.response.json().data.user_id)); }"
-                    ]
-                  }
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
                 }
               ]
             },
-            {
-              "name": "2. Buat Pernikahan Pertama",
-              "request": {
-                "method": "POST",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "description": "**Tujuan:** Langkah 2: membuat marriage order pertama.\n\n**Cara pakai:** Jalankan setelah root.\n\n**Variabel/body wajib:** wf_multi_member_id dan spouse.\n\n**Dihasilkan backend:** wf_multi_marriage_id_1 dan order 1.\n\n**Status/error:** 201 sukses; 422 invalid.\n\n**Peringatan tulis:** Membuat spouse/marriage pertama.",
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"member_id\": {{wf_multi_member_id}},\n  \"spouse\": {\n    \"full_name\": \"Pasangan Pertama {{workflow_token}}\"\n  }\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                },
-                "url": "{{base_url}}/marriages"
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
               },
-              "event": [
-                {
-                  "listen": "test",
-                  "script": {
-                    "type": "text/javascript",
-                    "exec": [
-                      "pm.test('Status 201', function () {",
-                      "  pm.expect([201]).to.include(pm.response.code);",
-                      "});",
-                      "if (pm.response.code === 201) { pm.collectionVariables.set('wf_multi_marriage_id_1', String(pm.response.json().data.marriage_id)); }"
-                    ]
-                  }
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "description": "**Untuk apa:** Membuat marriage berikutnya untuk member path dan sekaligus membuat spouse eksternal tanpa NIT.\n\n**Body:** Gunakan tepat satu sumber: objek spouse, spouse_id eksternal yang belum dipakai, atau spouse_unknown=true. Contoh memakai objek spouse.\n\n**Dihitung backend:** member_id, marriage_order, spouse family_tree_id, dan level.\n\n**Status:** 201 berhasil; 401/403 autentikasi; 404 member; 422 relasi/payload tidak valid.",
+            "url": "{{base_url}}/family-members/{{authenticated_member_id}}/marriages",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"spouse\": {\n    \"full_name\": \"Pasangan Workflow {{workflow_token}}\",\n    \"address\": \"Alamat pasangan demo\",\n    \"birth_year\": null\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
                 }
-              ]
-            },
+              }
+            }
+          },
+          "event": [
             {
-              "name": "3. Tambah Anak Pernikahan Pertama",
-              "request": {
-                "method": "POST",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "description": "**Tujuan:** Langkah 3: membuat child pertama marriage pertama.\n\n**Cara pakai:** Gunakan wf_multi_marriage_id_1.\n\n**Variabel/body wajib:** Parent path, marriage pertama, child profile.\n\n**Dihasilkan backend:** Child order 1 pada marriage pertama.\n\n**Status/error:** 201 sukses; 422 invalid.\n\n**Peringatan tulis:** Membuat child dan relation pertama.",
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"marriage_id\": {{wf_multi_marriage_id_1}},\n  \"nit\": \"{{wf_multi_child_nit_1}}\",\n  \"full_name\": \"Anak Marriage Pertama {{workflow_token}}\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                },
-                "url": "{{base_url}}/family-members/{{wf_multi_member_id}}/children"
-              },
-              "event": [
-                {
-                  "listen": "test",
-                  "script": {
-                    "type": "text/javascript",
-                    "exec": [
-                      "pm.test('Status 201', function () {",
-                      "  pm.expect([201]).to.include(pm.response.code);",
-                      "});"
-                    ]
-                  }
-                }
-              ]
-            },
-            {
-              "name": "4. Buat Pernikahan Kedua",
-              "request": {
-                "method": "POST",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "description": "**Tujuan:** Langkah 4: membuat marriage order kedua.\n\n**Cara pakai:** Jalankan pada root yang sama.\n\n**Variabel/body wajib:** wf_multi_member_id dan spouse kedua.\n\n**Dihasilkan backend:** wf_multi_marriage_id_2 dan order 2.\n\n**Status/error:** 201 sukses; 422 invalid.\n\n**Peringatan tulis:** Membuat spouse/marriage kedua.",
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"member_id\": {{wf_multi_member_id}},\n  \"spouse\": {\n    \"full_name\": \"Pasangan Kedua {{workflow_token}}\"\n  }\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                },
-                "url": "{{base_url}}/marriages"
-              },
-              "event": [
-                {
-                  "listen": "test",
-                  "script": {
-                    "type": "text/javascript",
-                    "exec": [
-                      "pm.test('Status 201', function () {",
-                      "  pm.expect([201]).to.include(pm.response.code);",
-                      "});",
-                      "if (pm.response.code === 201) { pm.collectionVariables.set('wf_multi_marriage_id_2', String(pm.response.json().data.marriage_id)); }"
-                    ]
-                  }
-                }
-              ]
-            },
-            {
-              "name": "5. Tambah Anak Pernikahan Kedua",
-              "request": {
-                "method": "POST",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "description": "**Tujuan:** Langkah 5: membuat child pertama marriage kedua.\n\n**Cara pakai:** Gunakan wf_multi_marriage_id_2.\n\n**Variabel/body wajib:** Parent path, marriage kedua, child profile.\n\n**Dihasilkan backend:** Child order 1 pada marriage kedua dengan ID cabang berbeda.\n\n**Status/error:** 201 sukses; 422 invalid.\n\n**Peringatan tulis:** Membuat child dan relation kedua.",
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"marriage_id\": {{wf_multi_marriage_id_2}},\n  \"nit\": \"{{wf_multi_child_nit_2}}\",\n  \"full_name\": \"Anak Marriage Kedua {{workflow_token}}\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                },
-                "url": "{{base_url}}/family-members/{{wf_multi_member_id}}/children"
-              },
-              "event": [
-                {
-                  "listen": "test",
-                  "script": {
-                    "type": "text/javascript",
-                    "exec": [
-                      "pm.test('Status 201', function () {",
-                      "  pm.expect([201]).to.include(pm.response.code);",
-                      "});"
-                    ]
-                  }
-                }
-              ]
-            },
-            {
-              "name": "6. Verifikasi dan Tangkap Relation",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  }
-                ],
-                "description": "**Tujuan:** Langkah 6: memastikan dua marriage terpisah dan menyiapkan workflow koreksi.\n\n**Cara pakai:** Jalankan setelah kedua child dibuat.\n\n**Variabel/body wajib:** wf_multi_member_id.\n\n**Dihasilkan backend:** Daftar dua marriage; relation child pertama ditangkap.\n\n**Status/error:** 200 sukses; test gagal jika grouping/order salah.",
-                "url": "{{base_url}}/family-members/{{wf_multi_member_id}}/marriages"
-              },
-              "event": [
-                {
-                  "listen": "test",
-                  "script": {
-                    "type": "text/javascript",
-                    "exec": [
-                      "pm.test('Status 200', function () {",
-                      "  pm.expect([200]).to.include(pm.response.code);",
-                      "});",
-                      "const marriages = pm.response.json().data;",
-                      "pm.test('Dua marriage', function () { pm.expect(marriages).to.have.length(2); });",
-                      "pm.test('Order child reset per marriage', function () { pm.expect(marriages[0].children[0].child_order).to.eql(1); pm.expect(marriages[1].children[0].child_order).to.eql(1); });",
-                      "if (marriages[0] && marriages[0].children[0]) { pm.collectionVariables.set('wf_multi_relation_id', String(marriages[0].children[0].relation_id)); }"
-                    ]
-                  }
-                }
-              ]
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', function () { pm.expect(pm.response.code).to.eql(201); });",
+                  "const data = pm.response.json().data;",
+                  "pm.test('Marriage kedua dibuat', function () { pm.expect(data.marriage_id).to.be.a('number'); });",
+                  "if (data.marriage_id) { pm.collectionVariables.set('target_marriage_id', String(data.marriage_id)); }"
+                ]
+              }
             }
           ]
         },
         {
-          "name": "C - Koreksi Relasi Anak",
-          "description": "**Tujuan folder:** Memindahkan child pertama workflow multi dari marriage pertama ke marriage kedua.\n\n**Cara pakai:** Jalankan seluruh folder B terlebih dahulu, lalu langkah 1 sampai 3.\n\n**Variabel/body:** wf_multi_relation_id dan wf_multi_marriage_id_2.\n\n**Dihasilkan backend:** Order baru, ID teknis baru, status unverified, dan tree terkoreksi.\n\n**Status/error umum:** 200 sukses; 422 jika target bukan milik parent sama.\n\n**Peringatan tulis:** Mengubah cabang child. Gunakan hanya untuk koreksi yang didukung sumber.",
-          "item": [
-            {
-              "name": "1. Lihat Relasi Sebelum Koreksi",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  }
-                ],
-                "description": "**Tujuan:** Langkah 1: memastikan relation yang akan dipindah.\n\n**Cara pakai:** Periksa parent_id, child_id, dan marriage_id response.\n\n**Variabel/body wajib:** wf_multi_relation_id.\n\n**Dihasilkan backend:** Snapshot relasi tanpa perubahan.\n\n**Status/error:** 200 sukses; 404 relation tidak ada.",
-                "url": "{{base_url}}/parent-child-relations/{{wf_multi_relation_id}}"
-              },
-              "event": [
+          "name": "3. Tambah Anak ke Marriage Pertama",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
                 {
-                  "listen": "test",
-                  "script": {
-                    "type": "text/javascript",
-                    "exec": [
-                      "pm.test('Status 200', function () {",
-                      "  pm.expect([200]).to.include(pm.response.code);",
-                      "});"
-                    ]
-                  }
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
                 }
               ]
             },
-            {
-              "name": "2. Pindahkan ke Pernikahan Kedua",
-              "request": {
-                "method": "PATCH",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "description": "**Tujuan:** Langkah 2: memindahkan child ke marriage kedua.\n\n**Cara pakai:** Pastikan bukti sumber mendukung koreksi sebelum kirim.\n\n**Variabel/body wajib:** wf_multi_relation_id dan wf_multi_marriage_id_2.\n\n**Dihasilkan backend:** Order append, ID/level repair, status unverified.\n\n**Status/error:** 200 sukses; 422 target salah/repair gagal.\n\n**Peringatan tulis:** Mengubah relasi dan ID teknis cabang child.",
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"marriage_id\": {{wf_multi_marriage_id_2}}\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                },
-                "url": "{{base_url}}/parent-child-relations/{{wf_multi_relation_id}}"
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
               },
-              "event": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "description": "**Untuk apa:** Membuat anggota inti baru sebagai child aktor pada marriage tertentu.\n\n**Body wajib:** marriage_id, NIT unik, dan full_name. Avatar serta field struktur dilarang. Bila parent hanya punya satu marriage, marriage_id boleh tidak dikirim; workflow mengirim eksplisit.\n\n**Dihitung backend:** user_id, child_order, family_tree_id, level, dan parent-child relation.\n\n**Status:** 201 berhasil; 401/403 autentikasi; 404 parent/marriage; 422 NIT duplikat atau payload salah.",
+            "url": "{{base_url}}/family-members/{{authenticated_member_id}}/children",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"marriage_id\": \"{{source_marriage_id}}\",\n  \"nit\": \"{{new_child_nit}}\",\n  \"full_name\": \"Anak Workflow {{workflow_token}}\",\n  \"address\": null,\n  \"birth_year\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', function () { pm.expect(pm.response.code).to.eql(201); });",
+                  "const data = pm.response.json().data;",
+                  "if (data.user_id) { pm.collectionVariables.set('created_child_id', String(data.user_id)); }",
+                  "pm.test('Child baru tersedia', function () { pm.expect(data.user_id).to.be.a('number'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4. Detail Marriage Pertama dan Tangkap Relation",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
                 {
-                  "listen": "test",
-                  "script": {
-                    "type": "text/javascript",
-                    "exec": [
-                      "pm.test('Status 200', function () {",
-                      "  pm.expect([200]).to.include(pm.response.code);",
-                      "});"
-                    ]
-                  }
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
                 }
               ]
             },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "description": "**Untuk apa:** Membaca satu marriage beserta child branch.\n\n**Workflow:** Script mencari created_child_id dan menyimpan relation_id agar relasi dapat diperiksa/dipindahkan.\n\n**Status:** 200 berhasil; 401/403 autentikasi; 404 marriage tidak ditemukan.",
+            "url": "{{base_url}}/marriages/{{source_marriage_id}}"
+          },
+          "event": [
             {
-              "name": "3. Verifikasi Tree Setelah Koreksi",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  }
-                ],
-                "description": "**Tujuan:** Langkah 3: memeriksa child berpindah dari marriage pertama ke kedua.\n\n**Cara pakai:** Jalankan setelah PATCH berhasil.\n\n**Variabel/body wajib:** wf_multi_family_tree_id.\n\n**Dihasilkan backend:** Tree terkoreksi; marriage pertama kosong dan marriage kedua memiliki dua child.\n\n**Status/error:** 200 sukses; test gagal bila koreksi tidak tercermin.",
-                "url": "{{base_url}}/family-tree/{{wf_multi_family_tree_id}}"
-              },
-              "event": [
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.expect(pm.response.code).to.eql(200); });",
+                  "const data = pm.response.json().data;",
+                  "const childId = Number(pm.collectionVariables.get('created_child_id'));",
+                  "const child = (data.children || []).find(function (item) { return Number(item.user_id) === childId; });",
+                  "pm.test('Child workflow berada pada marriage sumber', function () { pm.expect(child).to.be.an('object'); });",
+                  "if (child && child.relation_id) { pm.collectionVariables.set('relation_id', String(child.relation_id)); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "5. Perbarui Data Pasangan Marriage Kedua",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
                 {
-                  "listen": "test",
-                  "script": {
-                    "type": "text/javascript",
-                    "exec": [
-                      "pm.test('Status 200', function () {",
-                      "  pm.expect([200]).to.include(pm.response.code);",
-                      "});",
-                      "const marriages = pm.response.json().marriages;",
-                      "pm.test('Child keluar dari marriage pertama', function () { pm.expect(marriages[0].children).to.have.length(0); });",
-                      "pm.test('Child masuk ke marriage kedua', function () { pm.expect(marriages[1].children).to.have.length(2); });"
-                    ]
-                  }
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
                 }
               ]
+            },
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "description": "**Untuk apa:** Memperbarui fakta spouse eksternal atau melengkapi spouse yang sebelumnya tidak diketahui.\n\n**Body:** Kirim tepat satu antara spouse_id atau objek spouse. Contoh mengubah address spouse eksternal yang baru dibuat.\n\n**Aturan foto:** spouse.avatar dilarang. Foto tidak dapat diambil alih melalui CRUD keluarga.\n\n**Status:** 200 berhasil; 401/403 autentikasi; 404 marriage; 422 payload/relasi salah.",
+            "url": "{{base_url}}/marriages/{{target_marriage_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"spouse\": {\n    \"address\": \"Alamat pasangan diperbarui dari Postman\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.expect(pm.response.code).to.eql(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "6. Perbarui Fakta Anak",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "description": "**Untuk apa:** Mengubah full_name, address, atau birth_year anggota dalam keluarga yang sama.\n\n**Dilarang:** NIT, avatar, ID teknis, level, parent, marriage asal, dan child_order. Gunakan endpoint relation untuk mengganti marriage asal.\n\n**Status:** 200 berhasil; 401/403 autentikasi atau beda keluarga; 404 member; 422 payload kosong/terlarang.",
+            "url": "{{base_url}}/family-members/{{created_child_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"address\": \"Alamat child workflow diperbarui\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.expect(pm.response.code).to.eql(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "7. Lihat Parent-Child Relation",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "description": "**Untuk apa:** Memeriksa parent_id, child_id, marriage_id, child_order, dan profil child dari satu relasi.\n\n**Cara pakai:** relation_id ditangkap oleh Detail Marriage Pertama.\n\n**Status:** 200 berhasil; 401/403 autentikasi; 404 relasi tidak ditemukan.",
+            "url": "{{base_url}}/parent-child-relations/{{relation_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.expect(pm.response.code).to.eql(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "8. Pindahkan Anak ke Marriage Kedua",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "description": "**Untuk apa:** Mengoreksi marriage asal seorang child tanpa mengubah parent.\n\n**Body:** marriage_id tujuan wajib dimiliki parent yang sama. Backend memberikan child_order baru dan menormalisasi ID teknis subtree.\n\n**Status:** 200 berhasil; 401/403 autentikasi; 404 relasi/marriage; 422 marriage bukan milik parent atau graph tidak valid.",
+            "url": "{{base_url}}/parent-child-relations/{{relation_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"marriage_id\": \"{{target_marriage_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.expect(pm.response.code).to.eql(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9. Hapus Child Workflow",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "description": "**Untuk apa:** Menghapus anggota leaf yang dibuat workflow beserta parent-child relation-nya.\n\n**Konfirmasi:** Body confirm=true wajib. Pengguna login tidak dapat menghapus dirinya sendiri. Member yang masih punya marriage, keturunan, atau dipakai sebagai spouse ditolak.\n\n**Status:** 200 berhasil; 401/403 autentikasi; 404 member; 409 masih dipakai secara struktural; 422 konfirmasi salah.",
+            "url": "{{base_url}}/family-members/{{created_child_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"confirm\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.expect(pm.response.code).to.eql(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "10. Hapus Marriage Kedua",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "description": "**Untuk apa:** Menghapus marriage kedua setelah child workflow sudah dihapus.\n\n**Aturan:** Marriage yang masih mempunyai child menghasilkan 409. Spouse eksternal yang tidak lagi direferensikan ikut dibersihkan.\n\n**Status:** 200 berhasil; 401/403 autentikasi; 404 marriage; 409 masih mempunyai anak.",
+            "url": "{{base_url}}/marriages/{{target_marriage_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.expect(pm.response.code).to.eql(200); });"
+                ]
+              }
             }
           ]
         }
       ]
     },
     {
-      "name": "90 - Kompatibilitas Lama",
-      "description": "**Tujuan folder:** Menjaga client lama sambil migrasi ke path canonical.\n\n**Cara pakai:** Gunakan hanya saat menguji client lama; lihat catatan tiap request untuk pengganti canonical.\n\n**Variabel/body:** Variabel legacy_root_*, member_id, marriage_id, nit, dan technical_id.\n\n**Dihasilkan backend:** Bentuk response lama dapat berbeda dari wrapper canonical.\n\n**Status/error umum:** Status mengikuti controller yang sama; alias payload berbeda dapat menghasilkan 422.\n\n**Peringatan tulis:** Request tulis di folder ini tetap mengubah database. Jangan membangun integrasi baru di atas route lama.",
+      "name": "04 - Logout",
+      "description": "**Tujuan:** Mencabut token aktif di backend dan menghapus token dari Postman Environment lokal.",
       "item": [
         {
-          "name": "Daftar User Lama - gunakan GET /family-members",
+          "name": "Logout dan Hapus Token Lokal",
           "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "description": "**Tujuan:** Menguji daftar user route lama.\n\n**Cara pakai:** Gunakan hanya untuk compatibility check.\n\n**Variabel/body wajib:** Tidak ada body.\n\n**Dihasilkan backend:** Array model lama tanpa pagination canonical.\n\n**Status/error:** 200 sukses.",
-            "url": "{{base_url}}/users"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status 200', function () {",
-                  "  pm.expect([200]).to.include(pm.response.code);",
-                  "});"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Buat Root Lama - gunakan POST /family-members",
-          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
             "method": "POST",
             "header": [
               {
                 "key": "Accept",
-                "value": "application/json"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
+                "value": "application/json",
+                "type": "text"
               }
             ],
-            "description": "**Tujuan:** Menguji alias create root lama.\n\n**Cara pakai:** Gunakan nilai legacy_root_* unik.\n\n**Variabel/body wajib:** family_tree_id digit, nit, full_name.\n\n**Dihasilkan backend:** Record sama seperti endpoint canonical.\n\n**Status/error:** 201 sukses; 422 invalid/duplikat.\n\n**Peringatan tulis:** Membuat root; migrasikan client ke POST /family-members.",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"family_tree_id\": \"{{legacy_root_family_tree_id}}\",\n  \"nit\": \"{{legacy_root_nit}}\",\n  \"full_name\": \"Root Legacy {{workflow_token}}\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": "{{base_url}}/users"
+            "description": "**Untuk apa:** Mencabut hanya token Bearer yang sedang digunakan.\n\n**Cara pakai:** Jalankan paling akhir. Script menghapus access_token dari environment setelah response sukses.\n\n**Status:** 200 berhasil; 401 bila token sudah tidak valid/dicabut.",
+            "url": "{{base_url}}/users/logout"
           },
           "event": [
             {
@@ -1486,358 +1019,11 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Status 201', function () {",
-                  "  pm.expect([201]).to.include(pm.response.code);",
-                  "});"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Buat Calon Pasangan Eksternal Lama",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "description": "**Tujuan:** Membuat record spouse eksternal untuk payload spouse_id.\n\n**Cara pakai:** Kirim lalu gunakan external_spouse_id yang ditangkap pada POST /marriages.\n\n**Variabel/body wajib:** full_name; address/birth_year opsional.\n\n**Dihasilkan backend:** user_id spouse eksternal tanpa posisi tree sampai dihubungkan.\n\n**Status/error:** 201 sukses; 422 profile invalid.\n\n**Peringatan tulis:** Membuat record person eksternal.",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"full_name\": \"Calon Pasangan Eksternal {{workflow_token}}\",\n  \"address\": null,\n  \"birth_year\": null\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": "{{base_url}}/users/no-tree"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status 201', function () {",
-                  "  pm.expect([201]).to.include(pm.response.code);",
-                  "});",
-                  "if (pm.response.code === 201) { pm.collectionVariables.set('external_spouse_id', String(pm.response.json().data.user_id)); }"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Lihat User Lama - gunakan GET /family-members/{id}",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "description": "**Tujuan:** Menguji detail profil route lama.\n\n**Cara pakai:** Isi member_id.\n\n**Variabel/body wajib:** Path member_id.\n\n**Dihasilkan backend:** Profil tanpa wrapper data canonical.\n\n**Status/error:** 200 sukses; 404 tidak ada.",
-            "url": "{{base_url}}/user/{{member_id}}"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status 200', function () {",
-                  "  pm.expect([200]).to.include(pm.response.code);",
-                  "});"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Update User Lama - gunakan PATCH /family-members/{id}",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "description": "**Tujuan:** Menguji update profil POST lama.\n\n**Cara pakai:** Gunakan member_id yang aman.\n\n**Variabel/body wajib:** Body fakta profil.\n\n**Dihasilkan backend:** Source/status diperbarui seperti canonical.\n\n**Status/error:** 200 sukses; 404/422.\n\n**Peringatan tulis:** Menimpa profil; migrasikan client ke PATCH canonical.",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"address\": \"Alamat melalui route kompatibilitas\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": "{{base_url}}/user/update/{{member_id}}"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status 200', function () {",
-                  "  pm.expect([200]).to.include(pm.response.code);",
-                  "});"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Tambah Anak Lama - gunakan POST /family-members/{parent}/children",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "description": "**Tujuan:** Menguji body parent_id route lama.\n\n**Cara pakai:** Isi parent_id/member_id dan marriage_id.\n\n**Variabel/body wajib:** parent_id, marriage_id, full_name.\n\n**Dihasilkan backend:** Child/relasi sama seperti canonical.\n\n**Status/error:** 201 sukses; 404/422.\n\n**Peringatan tulis:** Membuat child; migrasikan path ke canonical.",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"parent_id\": {{member_id}},\n  \"marriage_id\": {{marriage_id}},\n  \"full_name\": \"Anak Route Lama {{workflow_token}}\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": "{{base_url}}/users/add-child"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status 201', function () {",
-                  "  pm.expect([201]).to.include(pm.response.code);",
-                  "});"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Daftar Pernikahan Lama - gunakan /family-members/{id}/marriages",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "description": "**Tujuan:** Menguji alias daftar marriage lama.\n\n**Cara pakai:** Isi member_id.\n\n**Variabel/body wajib:** Path member_id.\n\n**Dihasilkan backend:** Daftar marriage yang sama dengan canonical.\n\n**Status/error:** 200 sukses; 404 tidak ada.",
-            "url": "{{base_url}}/users/{{member_id}}/marriages"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status 200', function () {",
-                  "  pm.expect([200]).to.include(pm.response.code);",
-                  "});"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Tambah Spouse Lama - gunakan POST /marriages",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "description": "**Tujuan:** Menguji alias POST spouse lama.\n\n**Cara pakai:** Kirim payload marriage yang sama.\n\n**Variabel/body wajib:** member_id dan tepat satu sumber spouse.\n\n**Dihasilkan backend:** Objek marriage canonical.\n\n**Status/error:** 201 sukses; 404/422.\n\n**Peringatan tulis:** Membuat marriage; gunakan POST /marriages untuk client baru.",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"member_id\": {{member_id}},\n  \"spouse_unknown\": true\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": "{{base_url}}/spouse"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status 201', function () {",
-                  "  pm.expect([201]).to.include(pm.response.code);",
-                  "});"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Lihat Tree berdasarkan NIT Lama",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "description": "**Tujuan:** Membaca tree menggunakan NIT untuk client lama.\n\n**Cara pakai:** Isi nit, bukan ID teknis.\n\n**Variabel/body wajib:** Path nit.\n\n**Dihasilkan backend:** Tree kontrak marriages yang sama.\n\n**Status/error:** 200 sukses; 404 NIT tidak ada.",
-            "url": "{{base_url}}/users/tree/{{nit}}"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status 200', function () {",
-                  "  pm.expect([200]).to.include(pm.response.code);",
-                  "});"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Cari Profil Lama - gunakan /family-members atau /search",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "description": "**Tujuan:** Menguji pencarian profil ringkas route lama.\n\n**Cara pakai:** Isi search_keyword.\n\n**Variabel/body wajib:** Query keyword.\n\n**Dihasilkan backend:** Array profil, bukan tree.\n\n**Status/error:** 200 sukses; 422 keyword kosong.",
-            "url": "{{base_url}}/user/find?keyword={{search_keyword}}"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status 200', function () {",
-                  "  pm.expect([200]).to.include(pm.response.code);",
-                  "});"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Update dengan Credential NIT Lama",
-          "request": {
-            "method": "PUT",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "description": "**Tujuan:** Menguji otorisasi update berbasis NIT leluhur.\n\n**Cara pakai:** Pastikan credential_nit adalah ancestor atau target sendiri.\n\n**Variabel/body wajib:** family_tree_id target, credential_nit, dan fakta profil.\n\n**Dihasilkan backend:** Profil updated dengan source user_input/status unverified.\n\n**Status/error:** 200 sukses; 403 bukan ancestor; 404 tidak ada; 422 body salah.\n\n**Peringatan tulis:** Menimpa profil target melalui mekanisme credential lama.",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"family_tree_id\": \"{{technical_id}}\",\n  \"credential_nit\": \"{{nit}}\",\n  \"address\": \"Alamat melalui credential lama\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": "{{base_url}}/family/update-profile"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status 200', function () {",
-                  "  pm.expect([200]).to.include(pm.response.code);",
-                  "});"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Update Beberapa Anak Lama",
-          "request": {
-            "method": "PUT",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "description": "**Tujuan:** Menguji batch update child yang scoped ke satu marriage.\n\n**Cara pakai:** Pastikan child_id benar-benar berada pada marriage_id milik target.\n\n**Variabel/body wajib:** family_tree_id, marriage_id, dan children[].user_id plus field update.\n\n**Dihasilkan backend:** Profil child menjadi user_input/unverified.\n\n**Status/error:** 200 sukses; 404/422 bila scope salah.\n\n**Peringatan tulis:** Menimpa beberapa profil child; untuk client baru gunakan PATCH family-members per child.",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"family_tree_id\": \"{{technical_id}}\",\n  \"marriage_id\": {{marriage_id}},\n  \"children\": [\n    {\n      \"user_id\": {{child_id}},\n      \"address\": \"Alamat anak melalui route lama\"\n    }\n  ]\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": "{{base_url}}/family/update-children"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status 200', function () {",
-                  "  pm.expect([200]).to.include(pm.response.code);",
-                  "});"
+                  "pm.test('Status 200', function () { pm.expect(pm.response.code).to.eql(200); });",
+                  "if (pm.response.code === 200) {",
+                  "  pm.environment.unset('access_token');",
+                  "  pm.collectionVariables.set('authenticated_member_id', '');",
+                  "}"
                 ]
               }
             }
@@ -1847,4 +1033,3 @@
     }
   ]
 }
-

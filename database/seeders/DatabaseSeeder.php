@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use Illuminate\Database\Seeder;
+use RuntimeException;
 
 class DatabaseSeeder extends Seeder
 {
@@ -11,14 +12,17 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        if (! (bool) config('family_tree.private_seed.enabled')) {
-            $this->command?->warn(
-                'Private family seed dinonaktifkan. Atur FAMILY_PRIVATE_SEED_ENABLED=true hanya di .env lokal.'
-            );
+        $mode = strtolower(trim((string) config('family_tree.seed_mode', 'none')));
 
-            return;
-        }
-
-        $this->call(PrivateFamilyTreeSeeder::class);
+        match ($mode) {
+            'synthetic' => $this->call(DevelopmentFamilySeeder::class),
+            'private' => $this->call(PrivateFamilyTreeSeeder::class),
+            'none' => $this->command?->info(
+                'Family seed mode "none": tidak ada data keluarga yang diimpor.'
+            ),
+            default => throw new RuntimeException(
+                'FAMILY_SEED_MODE tidak valid. Gunakan synthetic, private, atau none.'
+            ),
+        };
     }
 }

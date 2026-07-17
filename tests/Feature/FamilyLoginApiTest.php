@@ -18,7 +18,7 @@ class FamilyLoginApiTest extends TestCase
         config(['family_tree.login_password' => 'test-only-password']);
     }
 
-    public function test_login_uses_legacy_nit_and_password_from_configuration(): void
+    public function test_login_uses_nit_and_password_from_configuration(): void
     {
         $person = $this->createPersonFixture([
             'family_tree_id' => '1.1.1.1',
@@ -28,16 +28,17 @@ class FamilyLoginApiTest extends TestCase
         ]);
 
         $this->postJson('/api/users/login', [
-            'family_tree_id' => '1.1.1',
+            'nit' => '1.1.1',
             'password' => 'test-only-password',
         ])
             ->assertOk()
-            ->assertJsonPath('message', 'Login berhasil')
-            ->assertJsonPath('data.user_id', $person->user_id)
-            ->assertJsonPath('data.nit', '1.1.1');
+            ->assertJsonPath('message', 'Login berhasil.')
+            ->assertJsonPath('data.authenticated_member.user_id', $person->user_id)
+            ->assertJsonPath('data.authenticated_member.nit', '1.1.1')
+            ->assertJsonPath('token_type', 'Bearer');
 
         $this->postJson('/api/users/login', [
-            'family_tree_id' => '1.1.1',
+            'nit' => '1.1.1',
             'password' => 'wrong-test-password',
         ])->assertUnauthorized();
     }
@@ -52,7 +53,7 @@ class FamilyLoginApiTest extends TestCase
                 'password' => 'any-value',
             ])
                 ->assertStatus(503)
-                ->assertJsonPath('message', 'Konfigurasi login belum tersedia');
+                ->assertJsonPath('message', 'Konfigurasi login belum tersedia.');
         }
     }
 }

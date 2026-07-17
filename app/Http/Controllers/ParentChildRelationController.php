@@ -5,28 +5,50 @@ namespace App\Http\Controllers;
 use App\Models\Marriage;
 use App\Models\ParentChildRelation;
 use App\Models\User;
+use App\Services\FamilyAccessService;
 use App\Services\FamilyTreeRepairService;
+use App\Support\PersonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class ParentChildRelationController extends Controller
 {
-    public function show(int $id)
+    public function __construct(
+        private readonly FamilyAccessService $familyAccess,
+        private readonly PersonResponse $people
+    ) {}
+
+    public function show(Request $request, int $id)
     {
         $relation = ParentChildRelation::query()
-            ->with('child')
+            ->with(['parent', 'child'])
             ->findOrFail($id);
+        $this->familyAccess->authorize($request->user(), $relation->parent);
 
         return response()->json([
             'data' => $this->relationResponse($relation),
         ]);
     }
 
-    public function update(Request $request, int $id, FamilyTreeRepairService $repair)
-    {
+    public function update(
+        Request $request,
+        int $id,
+        FamilyTreeRepairService $repair
+    ) {
+        $authorizationRelation = ParentChildRelation::query()
+            ->with('parent')
+            ->findOrFail($id);
+        $this->familyAccess->authorize($request->user(), $authorizationRelation->parent);
+
         $validated = $request->validate([
-            'marriage_id' => ['required', 'integer', 'exists:marriages,marriage_id'],
+            'marriage_id' => ['required', 'integer'],
+            'parent_id' => ['missing'],
+            'child_id' => ['missing'],
+            'child_order' => ['missing'],
+            'user_id' => ['missing'],
+            'actor_id' => ['missing'],
+            'authenticated_member_id' => ['missing'],
         ]);
         $targetMarriageId = (int) $validated['marriage_id'];
 
@@ -126,25 +148,7 @@ class ParentChildRelationController extends Controller
             'child_id' => (int) $relation->child_id,
             'marriage_id' => $this->nullableInt($relation->marriage_id),
             'child_order' => $this->nullableInt($relation->child_order),
-            'child' => $child instanceof User ? $this->personResponse($child) : null,
-        ];
-    }
-
-    private function personResponse(User $user): array
-    {
-        return [
-            'user_id' => (int) $user->getKey(),
-            'family_tree_id' => $user->family_tree_id,
-            'nit' => $user->legacy_family_tree_id,
-            'level' => $user->level === null ? null : (int) $user->level,
-            'full_name' => $user->full_name,
-            'address' => $user->address,
-            'birth_year' => $user->birth_year,
-            'avatar' => $user->avatar,
-            'source' => $user->source,
-            'source_page' => $user->source_page,
-            'source_notes' => $user->source_notes,
-            'verification_status' => $user->verification_status,
+            'child' => $child instanceof User ? $this->people->present($child) : null,
         ];
     }
 

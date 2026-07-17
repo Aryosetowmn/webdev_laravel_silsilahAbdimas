@@ -21,9 +21,6 @@ class Marriage extends Model
         'source_page',
         'source',
         'verification_status',
-        // Request compatibility while callers migrate to the normalized names.
-        'person_user_id',
-        'spouse_user_id',
     ];
 
     protected $casts = [
@@ -35,14 +32,6 @@ class Marriage extends Model
     public function member(): BelongsTo
     {
         return $this->belongsTo(User::class, 'member_id', 'user_id');
-    }
-
-    /**
-     * Compatibility alias for code written against person_user_id.
-     */
-    public function person(): BelongsTo
-    {
-        return $this->member();
     }
 
     public function spouse(): BelongsTo
@@ -74,25 +63,5 @@ class Marriage extends Model
             ])
             ->withTimestamps()
             ->orderByPivot('child_order');
-    }
-
-    public function getPersonUserIdAttribute(): ?int
-    {
-        return $this->member_id;
-    }
-
-    public function setPersonUserIdAttribute($value): void
-    {
-        $this->attributes['member_id'] = $value;
-    }
-
-    public function getSpouseUserIdAttribute(): ?int
-    {
-        return $this->spouse_id;
-    }
-
-    public function setSpouseUserIdAttribute($value): void
-    {
-        $this->attributes['spouse_id'] = $value;
     }
 }

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Marriage;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Support\BuildsFamilyTreeFixtures;
 use Tests\TestCase;
@@ -12,54 +13,68 @@ class FamilyCrudApiTest extends TestCase
     use BuildsFamilyTreeFixtures;
     use RefreshDatabase;
 
-    public function test_canonical_family_member_create_list_show_and_update_contract(): void
+    public function test_family_list_show_and_update_are_scoped_to_the_authenticated_family(): void
     {
-        $create = $this->postJson('/api/family-members', [
+        $root = $this->createPersonFixture([
             'family_tree_id' => '7',
-            'nit' => 'NIT-ROOT-7',
+            'legacy_family_tree_id' => 'NIT-ROOT-7',
             'full_name' => 'ROOT TUJUH',
             'address' => 'Alamat Awal',
             'birth_year' => '1950',
-        ])
-            ->assertCreated()
-            ->assertJsonPath('data.family_tree_id', '7')
-            ->assertJsonPath('data.nit', 'NIT-ROOT-7')
-            ->assertJsonPath('data.level', 1);
-
-        $memberId = (int) $create->json('data.user_id');
+        ]);
+        $marriage = $this->createMarriageFixture(
+            $root,
+            $this->externalSpouse('7.0.1', 'PASANGAN ROOT TUJUH', 1),
+            1
+        );
+        $child = $this->createPersonFixture([
+            'family_tree_id' => '7.1',
+            'legacy_family_tree_id' => 'NIT-CHILD-7',
+            'level' => 2,
+            'full_name' => 'ANAK ROOT TUJUH',
+        ]);
+        $this->createParentChildRelationFixture($root, $child, $marriage, 1);
+        $this->authenticateAs($child);
 
         $this->getJson('/api/family-members?keyword=ROOT%20TUJUH&per_page=10')
             ->assertOk()
-            ->assertJsonPath('data.0.user_id', $memberId)
+            ->assertJsonPath('data.0.user_id', $root->user_id)
             ->assertJsonPath('data.0.family_tree_id', '7')
+            ->assertJsonPath('meta.authenticated_member_id', $child->user_id)
+            ->assertJsonPath('meta.family_root_id', $root->user_id)
             ->assertJsonPath('meta.current_page', 1)
             ->assertJsonPath('meta.per_page', 10)
-            ->assertJsonPath('meta.total', 1);
+            ->assertJsonPath('meta.total', 2);
 
-        $this->getJson('/api/family-members/'.$memberId)
+        $this->getJson('/api/family-members/'.$root->user_id)
             ->assertOk()
-            ->assertJsonPath('user_id', $memberId)
-            ->assertJsonPath('family_tree_id', '7')
-            ->assertJsonPath('nit', 'NIT-ROOT-7')
-            ->assertJsonPath('full_name', 'ROOT TUJUH');
+            ->assertJsonPath('data.user_id', $root->user_id)
+            ->assertJsonPath('data.family_tree_id', '7')
+            ->assertJsonPath('data.nit', 'NIT-ROOT-7')
+            ->assertJsonPath('data.full_name', 'ROOT TUJUH');
 
-        $this->patchJson('/api/family-members/'.$memberId, [
+        $this->patchJson('/api/family-members/'.$root->user_id, [
             'nit' => 'NIT-ROOT-7-REVISI',
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('nit');
+
+        $this->patchJson('/api/family-members/'.$root->user_id, [
             'full_name' => 'ROOT TUJUH REVISI',
             'address' => 'Alamat Revisi',
         ])
             ->assertOk()
-            ->assertJsonPath('data.user_id', $memberId)
+            ->assertJsonPath('data.user_id', $root->user_id)
             ->assertJsonPath('data.family_tree_id', '7')
-            ->assertJsonPath('data.nit', 'NIT-ROOT-7-REVISI')
+            ->assertJsonPath('data.nit', 'NIT-ROOT-7')
             ->assertJsonPath('data.full_name', 'ROOT TUJUH REVISI')
             ->assertJsonPath('data.source', 'user_input')
             ->assertJsonPath('data.verification_status', 'unverified');
 
         $this->assertDatabaseHas('users', [
-            'user_id' => $memberId,
+            'user_id' => $root->user_id,
             'family_tree_id' => '7',
-            'legacy_family_tree_id' => 'NIT-ROOT-7-REVISI',
+            'legacy_family_tree_id' => 'NIT-ROOT-7',
             'full_name' => 'ROOT TUJUH REVISI',
             'address' => 'Alamat Revisi',
             'level' => 1,
@@ -73,6 +88,7 @@ class FamilyCrudApiTest extends TestCase
         $parent = $this->root('1', 'ROOT DENGAN DUA ANAK');
         $spouse = $this->externalSpouse('1.0.1', 'PASANGAN ROOT', 1);
         $marriage = $this->createMarriageFixture($parent, $spouse, 1);
+        $this->authenticateAs($parent);
 
         $first = $this->postJson('/api/family-members/'.$parent->user_id.'/children', [
             'marriage_id' => $marriage->marriage_id,
@@ -94,6 +110,10 @@ class FamilyCrudApiTest extends TestCase
 
         $firstId = (int) $first->json('data.user_id');
         $secondId = (int) $second->json('data.user_id');
+        $firstTokenId = User::findOrFail($firstId)
+            ->createToken('leaf-device')
+            ->accessToken
+            ->getKey();
 
         $this->deleteJson('/api/family-members/'.$firstId)
             ->assertUnprocessable()
@@ -104,6 +124,7 @@ class FamilyCrudApiTest extends TestCase
             ->assertOk();
 
         $this->assertDatabaseMissing('users', ['user_id' => $firstId]);
+        $this->assertDatabaseMissing('personal_access_tokens', ['id' => $firstTokenId]);
         $this->assertDatabaseMissing('parent_child_relations', ['child_id' => $firstId]);
         $this->assertDatabaseHas('users', [
             'user_id' => $secondId,
@@ -120,12 +141,12 @@ class FamilyCrudApiTest extends TestCase
             'child_order' => 1,
         ]);
 
-        $this->getJson('/api/family-tree/1')
+        $this->getJson('/api/family-tree')
             ->assertOk()
-            ->assertJsonCount(1, 'marriages.0.children')
-            ->assertJsonPath('marriages.0.children.0.user_id', $secondId)
-            ->assertJsonPath('marriages.0.children.0.family_tree_id', '1.1')
-            ->assertJsonPath('marriages.0.children.0.child_order', 1);
+            ->assertJsonCount(1, 'data.marriages.0.children')
+            ->assertJsonPath('data.marriages.0.children.0.user_id', $secondId)
+            ->assertJsonPath('data.marriages.0.children.0.family_tree_id', '1.1')
+            ->assertJsonPath('data.marriages.0.children.0.child_order', 1);
     }
 
     public function test_delete_refuses_members_that_still_have_a_marriage_or_descendants(): void
@@ -136,6 +157,7 @@ class FamilyCrudApiTest extends TestCase
             $this->externalSpouse('1.0.1', 'PASANGAN TANPA ANAK', 1),
             1
         );
+        $this->authenticateAs($memberWithMarriage);
 
         $this->deleteJson('/api/family-members/'.$memberWithMarriage->user_id.'?confirm=true')
             ->assertConflict();
@@ -155,6 +177,7 @@ class FamilyCrudApiTest extends TestCase
             'full_name' => 'KETURUNAN ROOT DUA',
         ]);
         $this->createParentChildRelationFixture($memberWithDescendant, $child, $descendantMarriage, 1);
+        $this->authenticateAs($memberWithDescendant);
 
         $this->deleteJson('/api/family-members/'.$memberWithDescendant->user_id.'?confirm=true')
             ->assertConflict();
@@ -177,6 +200,7 @@ class FamilyCrudApiTest extends TestCase
             'full_name' => 'ANAK DETAIL',
         ]);
         $this->createParentChildRelationFixture($member, $child, $marriage, 1);
+        $this->authenticateAs($member);
 
         $this->getJson('/api/family-members/'.$member->user_id.'/marriages')
             ->assertOk()
@@ -206,6 +230,7 @@ class FamilyCrudApiTest extends TestCase
             'source' => 'legacy_unresolved',
             'verification_status' => 'needs_review',
         ]);
+        $this->authenticateAs($member);
 
         $response = $this->patchJson('/api/marriages/'.$marriage->marriage_id, [
             'spouse' => [
@@ -251,6 +276,7 @@ class FamilyCrudApiTest extends TestCase
         $secondSpouse = $this->externalSpouse('1.0.2', 'PASANGAN KEDUA', 1);
         $firstMarriage = $this->createMarriageFixture($member, $firstSpouse, 1);
         $secondMarriage = $this->createMarriageFixture($member, $secondSpouse, 2);
+        $this->authenticateAs($member);
 
         $this->deleteJson('/api/marriages/'.$firstMarriage->marriage_id)
             ->assertOk();
