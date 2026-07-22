@@ -32,7 +32,7 @@ class DevelopmentFamilySeeder extends Seeder
     private function dataset(): array
     {
         return [
-            'schema_version' => 1,
+            'schema_version' => 2,
             'source' => 'development_seed',
             'verification_status' => 'unverified',
             'roots' => [
@@ -40,24 +40,103 @@ class DevelopmentFamilySeeder extends Seeder
                     'family_tree_id' => '9000',
                     'nit' => 'DEMO-ROOT-1',
                     'full_name' => 'Demo Family Root',
+                    'gender' => 'male',
                     'source_page' => 'synthetic',
+                    'adopted_children' => [
+                        [
+                            'relationship_type' => 'adopted',
+                            'lineage_order' => 2,
+                            'nit' => 'DEMO-ADOPTED-1',
+                            'full_name' => 'Demo Adopted Child Before Marriage',
+                            'gender' => null,
+                            'source_page' => 'synthetic',
+                            'adopted_children' => [],
+                            'marriages' => [
+                                [
+                                    'marriage_order' => 1,
+                                    'member_role' => 'husband',
+                                    'spouse_role' => 'wife',
+                                    'source_page' => 'synthetic',
+                                    'spouse' => [
+                                        'full_name' => 'Demo Adopted Child Spouse',
+                                        'gender' => null,
+                                        'source_page' => 'synthetic',
+                                    ],
+                                    'children' => [
+                                        [
+                                            'relationship_type' => 'biological',
+                                            'lineage_order' => 1,
+                                            'child_order' => 1,
+                                            'nit' => 'DEMO-ADOPTED-DESCENDANT-1',
+                                            'full_name' => 'Demo Descendant of Adopted Child',
+                                            'gender' => 'female',
+                                            'source_page' => 'synthetic',
+                                            'adopted_children' => [],
+                                            'marriages' => [],
+                                        ],
+                                    ],
+                                ],
+                                [
+                                    'marriage_order' => 2,
+                                    'member_role' => null,
+                                    'spouse_role' => null,
+                                    'source_page' => 'synthetic-legacy',
+                                    'spouse' => [
+                                        'full_name' => 'Demo Legacy Unclassified Spouse',
+                                        'gender' => null,
+                                        'source_page' => 'synthetic-legacy',
+                                    ],
+                                    'children' => [],
+                                ],
+                            ],
+                        ],
+                    ],
                     'marriages' => [
                         [
                             'marriage_order' => 1,
+                            'member_role' => 'husband',
+                            'spouse_role' => 'wife',
                             'source_page' => 'synthetic',
                             'spouse' => [
                                 'full_name' => 'Demo External Spouse',
+                                'gender' => 'female',
                                 'source_page' => 'synthetic',
                             ],
                             'children' => [
                                 [
+                                    'relationship_type' => 'biological',
+                                    'lineage_order' => 1,
                                     'child_order' => 1,
                                     'nit' => 'DEMO-CHILD-1',
                                     'full_name' => 'Demo Family Child',
+                                    'gender' => 'male',
                                     'source_page' => 'synthetic',
+                                    'adopted_children' => [],
+                                    'marriages' => [],
+                                ],
+                                [
+                                    'relationship_type' => 'adopted',
+                                    'lineage_order' => 3,
+                                    'child_order' => 2,
+                                    'nit' => 'DEMO-COUPLE-ADOPTED-1',
+                                    'full_name' => 'Demo Couple Adopted Child',
+                                    'source_page' => 'synthetic',
+                                    'adopted_children' => [],
                                     'marriages' => [],
                                 ],
                             ],
+                        ],
+                        [
+                            'marriage_order' => 2,
+                            'member_role' => 'husband',
+                            'spouse_role' => 'wife',
+                            'source_page' => 'synthetic',
+                            'spouse' => [
+                                'full_name' => 'Demo External Second Spouse',
+                                'gender' => 'female',
+                                'source_page' => 'synthetic',
+                            ],
+                            'children' => [],
                         ],
                     ],
                 ],

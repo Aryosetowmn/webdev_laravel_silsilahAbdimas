@@ -2,9 +2,11 @@
 
 namespace App\Services;
 
+use App\Enums\MarriageRole;
 use App\Models\Marriage;
 use App\Models\ParentChildRelation;
 use App\Models\User;
+use App\Support\PersonResponse;
 use Illuminate\Support\Collection;
 
 class FamilyTreeBuilder
@@ -15,17 +17,28 @@ class FamilyTreeBuilder
 
     private Collection $relationsByMarriage;
 
-    public function __construct(private readonly FamilyTreeIdService $ids) {}
+    private Collection $adoptedRelationsByMember;
+
+    public function __construct(private readonly PersonResponse $presenter) {}
 
     public function build(User $root): array
     {
         $this->people = collect([(int) $root->getKey() => $root]);
         $this->marriagesByMember = collect();
         $this->relationsByMarriage = collect();
+        $this->adoptedRelationsByMember = collect();
 
         $this->loadReachableGraph($root);
 
         return $this->serializePerson($root, []);
+    }
+
+    public function countMembers(User $root): int
+    {
+        $memberIds = [];
+        $this->collectMemberIds($this->build($root), $memberIds);
+
+        return count($memberIds);
     }
 
     private function loadReachableGraph(User $root): void
@@ -49,42 +62,60 @@ class FamilyTreeBuilder
             }
 
             $marriages = Marriage::query()
-                ->whereIn('member_id', $memberIds)
+                ->involvingUsers($memberIds)
                 ->orderBy('member_id')
                 ->orderBy('marriage_order')
                 ->orderBy('marriage_id')
                 ->get();
 
             foreach ($marriages as $marriage) {
-                $memberId = (int) $marriage->member_id;
-                $group = $this->marriagesByMember->get($memberId, collect());
-                $group->push($marriage);
-                $this->marriagesByMember->put($memberId, $group);
+                $this->rememberMarriageFor((int) $marriage->member_id, $marriage);
+
+                if ($marriage->spouse_id !== null) {
+                    $this->rememberMarriageFor((int) $marriage->spouse_id, $marriage);
+                }
             }
 
             $marriageIds = $marriages
                 ->map(fn (Marriage $marriage) => (int) $marriage->getKey())
                 ->all();
-
-            $relations = $marriageIds === []
+            $marriageRelations = $marriageIds === []
                 ? collect()
                 : ParentChildRelation::query()
                     ->whereIn('marriage_id', $marriageIds)
-                    ->whereIn('parent_id', $memberIds)
                     ->orderBy('marriage_id')
                     ->orderBy('child_order')
+                    ->orderBy('lineage_order')
                     ->orderBy('id')
                     ->get();
+            $adoptedRelations = ParentChildRelation::query()
+                ->whereIn('parent_id', $memberIds)
+                ->whereNull('marriage_id')
+                ->where('relationship_type', 'adopted')
+                ->orderBy('parent_id')
+                ->orderBy('lineage_order')
+                ->orderBy('id')
+                ->get();
 
-            foreach ($relations as $relation) {
+            foreach ($marriageRelations as $relation) {
                 $marriageId = (int) $relation->marriage_id;
                 $group = $this->relationsByMarriage->get($marriageId, collect());
-                $group->push($relation);
+                $group->put((int) $relation->getKey(), $relation);
                 $this->relationsByMarriage->put($marriageId, $group);
             }
 
+            foreach ($adoptedRelations as $relation) {
+                $memberId = (int) $relation->parent_id;
+                $group = $this->adoptedRelationsByMember->get($memberId, collect());
+                $group->put((int) $relation->getKey(), $relation);
+                $this->adoptedRelationsByMember->put($memberId, $group);
+            }
+
+            $relations = $marriageRelations->concat($adoptedRelations);
+
             $referencedUserIds = $marriages
-                ->pluck('spouse_id')
+                ->pluck('member_id')
+                ->merge($marriages->pluck('spouse_id'))
                 ->merge($relations->pluck('child_id'))
                 ->filter(fn ($id) => $id !== null)
                 ->map(fn ($id) => (int) $id)
@@ -110,40 +141,75 @@ class FamilyTreeBuilder
         }
     }
 
-    private function serializePerson(User $person, array $path, ?int $childOrder = null): array
-    {
+    private function serializePerson(
+        User $person,
+        array $path,
+        ?ParentChildRelation $parentRelation = null
+    ): array {
         $personId = (int) $person->getKey();
-        $projection = $this->personFields($person, $childOrder);
+        $projection = $this->personFields($person, $parentRelation);
 
         if (isset($path[$personId])) {
-            return $projection + ['marriages' => []];
+            return $projection + [
+                'marriages' => [],
+                'adopted_children' => [],
+            ];
         }
 
         $path[$personId] = true;
-        $marriages = $this->marriagesByMember->get($personId, collect());
+        $marriages = $this->marriagesByMember
+            ->get($personId, collect())
+            ->sortBy([
+                ['marriage_order', 'asc'],
+                ['marriage_id', 'asc'],
+            ]);
+
+        $adoptedRelations = $this->adoptedRelationsByMember
+            ->get($personId, collect())
+            ->sortBy([
+                ['lineage_order', 'asc'],
+                ['id', 'asc'],
+            ]);
 
         return $projection + [
             'marriages' => $marriages
-                ->map(function (Marriage $marriage) use ($person, $personId, $path) {
+                ->map(function (Marriage $marriage) use ($personId, $path) {
                     $marriageId = (int) $marriage->getKey();
                     $marriageOrder = (int) $marriage->marriage_order;
-                    $spouse = $this->people->get((int) $marriage->spouse_id);
+                    $spouseId = $marriage->otherParticipantIdFor($personId);
+                    $spouse = $spouseId === null
+                        ? null
+                        : $this->people->get($spouseId);
+                    $roleFields = $this->marriageRoleFields(
+                        $marriage,
+                        $personId,
+                        $spouseId
+                    );
                     $relations = $this->relationsByMarriage
                         ->get($marriageId, collect())
-                        ->filter(fn (ParentChildRelation $relation) => (int) $relation->parent_id === $personId);
+                        ->sortBy([
+                            ['child_order', 'asc'],
+                            ['lineage_order', 'asc'],
+                            ['id', 'asc'],
+                        ]);
 
                     return [
                         'marriage_id' => $marriageId,
                         'marriage_order' => $marriageOrder,
+                        'member_role' => $roleFields['member_role'],
+                        'spouse_role' => $roleFields['spouse_role'],
+                        'is_role_classified' => $roleFields['is_role_classified'],
+                        'family_head_position' => $roleFields['family_head_position'],
+                        'family_head_user_id' => $roleFields['family_head_user_id'],
                         'spouse' => $spouse instanceof User
-                            ? $this->spouseFields($spouse, $person, $marriageOrder)
+                            ? $this->spouseFields($spouse)
                             : null,
                         'children' => $relations
                             ->map(function (ParentChildRelation $relation) use ($path) {
                                 $child = $this->people->get((int) $relation->child_id);
 
                                 return $child instanceof User
-                                    ? $this->serializePerson($child, $path, (int) $relation->child_order)
+                                    ? $this->serializePerson($child, $path, $relation)
                                     : null;
                             })
                             ->filter()
@@ -153,41 +219,96 @@ class FamilyTreeBuilder
                 })
                 ->values()
                 ->all(),
+            'adopted_children' => $adoptedRelations
+                ->map(function (ParentChildRelation $relation) use ($path) {
+                    $child = $this->people->get((int) $relation->child_id);
+
+                    return $child instanceof User
+                        ? $this->serializePerson($child, $path, $relation)
+                        : null;
+                })
+                ->filter()
+                ->values()
+                ->all(),
         ];
     }
 
-    private function personFields(User $person, ?int $childOrder = null): array
-    {
-        $fields = [
-            'user_id' => (int) $person->getKey(),
-            'family_tree_id' => $person->family_tree_id,
-            'level' => $person->level === null ? null : (int) $person->level,
-        ];
+    private function personFields(
+        User $person,
+        ?ParentChildRelation $parentRelation = null
+    ): array {
+        $personFields = $this->presenter->identity($person);
 
-        if ($childOrder !== null) {
-            $fields['child_order'] = $childOrder;
+        return $parentRelation instanceof ParentChildRelation
+            ? $this->presenter->relationFields($parentRelation) + $personFields
+            : $personFields;
+    }
+
+    private function spouseFields(User $spouse): array
+    {
+        return $this->presenter->identity($spouse);
+    }
+
+    private function rememberMarriageFor(int $personId, Marriage $marriage): void
+    {
+        $group = $this->marriagesByMember->get($personId, collect());
+        $group->put((int) $marriage->getKey(), $marriage);
+        $this->marriagesByMember->put($personId, $group);
+    }
+
+    private function marriageRoleFields(
+        Marriage $marriage,
+        int $personId,
+        ?int $spouseId
+    ): array {
+        if (! $marriage->hasComplementaryRoles()) {
+            return [
+                'member_role' => null,
+                'spouse_role' => null,
+                'is_role_classified' => false,
+                'family_head_position' => null,
+                'family_head_user_id' => null,
+            ];
         }
 
-        return $fields + [
-            'full_name' => $person->full_name,
-            'address' => $person->address,
-            'birth_year' => $person->birth_year,
-            'avatar' => $person->avatar,
-            'avatar_url' => $person->avatar_url,
+        $isCanonicalPerspective = (int) $marriage->member_id === $personId;
+        $memberRole = $isCanonicalPerspective
+            ? $marriage->member_role
+            : $marriage->spouse_role;
+        $spouseRole = $isCanonicalPerspective
+            ? $marriage->spouse_role
+            : $marriage->member_role;
+        $familyHeadPosition = $memberRole === MarriageRole::HUSBAND
+            ? 'member'
+            : 'spouse';
+        $familyHeadUserId = $familyHeadPosition === 'member'
+            ? $personId
+            : $spouseId;
+
+        return [
+            'member_role' => $memberRole?->value,
+            'spouse_role' => $spouseRole?->value,
+            'is_role_classified' => true,
+            'family_head_position' => $familyHeadPosition,
+            'family_head_user_id' => $familyHeadUserId,
         ];
     }
 
-    private function spouseFields(User $spouse, User $member, int $marriageOrder): array
+    /** @param  array<int, true>  $memberIds */
+    private function collectMemberIds(array $person, array &$memberIds): void
     {
-        return [
-            'user_id' => (int) $spouse->getKey(),
-            'family_tree_id' => $this->ids->spouseId($member, $marriageOrder),
-            'level' => $member->level === null ? null : (int) $member->level,
-            'full_name' => $spouse->full_name,
-            'address' => $spouse->address,
-            'birth_year' => $spouse->birth_year,
-            'avatar' => $spouse->avatar,
-            'avatar_url' => $spouse->avatar_url,
-        ];
+        if (isset($person['user_id'])) {
+            $memberIds[(int) $person['user_id']] = true;
+        }
+
+        foreach ($person['marriages'] ?? [] as $marriage) {
+            foreach ($marriage['children'] ?? [] as $child) {
+                $this->collectMemberIds($child, $memberIds);
+            }
+        }
+
+        foreach ($person['adopted_children'] ?? [] as $child) {
+            $this->collectMemberIds($child, $memberIds);
+        }
     }
 }

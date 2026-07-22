@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 3,
   "source": "pdf_private_seed",
   "verification_status": "needs_review",
   "roots": [
@@ -7,27 +7,107 @@
       "family_tree_id": "9",
       "nit": "NIT-SYNTHETIC-ROOT",
       "full_name": "Synthetic Root",
+      "gender": "male",
       "address": null,
       "birth_year": null,
       "source_page": "example",
+      "adopted_children": [
+        {
+          "relationship_type": "adopted",
+          "lineage_order": 2,
+          "nit": "NIT-SYNTHETIC-ADOPTED",
+          "full_name": "Synthetic Adopted Child",
+          "gender": null,
+          "address": null,
+          "birth_year": null,
+          "source_page": "example",
+          "adopted_children": [],
+          "marriages": []
+        }
+      ],
       "marriages": [
         {
           "marriage_order": 1,
+          "member_role": "husband",
+          "spouse_role": "wife",
           "source_page": "example",
           "spouse": {
             "full_name": "Synthetic Root Spouse",
+            "gender": "female",
             "address": null,
             "birth_year": null,
             "source_page": "example"
           },
           "children": [
             {
+              "relationship_type": "biological",
+              "lineage_order": 1,
               "child_order": 1,
               "nit": "NIT-SYNTHETIC-CHILD",
+              "nit_aliases": [
+                {
+                  "nit": "NIT-SYNTHETIC-CHILD-ALIAS",
+                  "source_page": "example-alias",
+                  "source_notes": "Orang yang sama tercetak pada jalur sumber lain.",
+                  "verification_status": "verified"
+                }
+              ],
               "full_name": "Synthetic Child",
+              "gender": "male",
               "address": null,
               "birth_year": null,
               "source_page": "example",
+              "adopted_children": [],
+              "marriages": [
+                {
+                  "marriage_order": 1,
+                  "member_role": "husband",
+                  "spouse_role": "wife",
+                  "source_page": "example-cross-branch",
+                  "verification_status": "verified",
+                  "spouse_nit": "NIT-SYNTHETIC-SECOND-CHILD",
+                  "children": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "family_tree_id": "10",
+      "nit": "NIT-SYNTHETIC-SECOND-ROOT",
+      "full_name": "Synthetic Second Root",
+      "gender": null,
+      "address": null,
+      "birth_year": null,
+      "source_page": "example",
+      "adopted_children": [],
+      "marriages": [
+        {
+          "marriage_order": 1,
+          "member_role": null,
+          "spouse_role": null,
+          "source_page": "example",
+          "spouse": {
+            "full_name": "Synthetic Second Root Spouse",
+            "gender": null,
+            "address": null,
+            "birth_year": null,
+            "source_page": "example"
+          },
+          "children": [
+            {
+              "relationship_type": "biological",
+              "lineage_order": 1,
+              "child_order": 1,
+              "nit": "NIT-SYNTHETIC-SECOND-CHILD",
+              "full_name": "Synthetic Second Child",
+              "gender": "female",
+              "address": null,
+              "birth_year": null,
+              "source_page": "example",
+              "adopted_children": [],
               "marriages": []
             }
           ]

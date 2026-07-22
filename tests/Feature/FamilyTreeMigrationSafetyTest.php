@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\ParentChildRelationshipType;
 use App\Models\ParentChildRelation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Support\BuildsFamilyTreeFixtures;
@@ -119,5 +120,102 @@ class FamilyTreeMigrationSafetyTest extends TestCase
             'family_tree_id' => '1.1.1.1',
             'legacy_family_tree_id' => null,
         ]);
+    }
+
+    public function test_relationship_semantics_backfill_uses_nit_without_claiming_a_legacy_type(): void
+    {
+        $parent = $this->createPersonFixture([
+            'family_tree_id' => '1',
+            'legacy_family_tree_id' => '1',
+        ]);
+        $spouse = $this->createPersonFixture([
+            'family_tree_id' => '1.0.1',
+            'legacy_family_tree_id' => null,
+            'is_family_member' => false,
+        ]);
+        $marriage = $this->createMarriageFixture($parent, $spouse, 1);
+        $child = $this->createPersonFixture([
+            'family_tree_id' => 'legacy-child-id',
+            'legacy_family_tree_id' => '1.4',
+            'level' => 2,
+        ]);
+        $relation = ParentChildRelation::create([
+            'parent_id' => $parent->user_id,
+            'child_id' => $child->user_id,
+            'marriage_id' => $marriage->marriage_id,
+            'relationship_type' => null,
+            'lineage_order' => null,
+            'child_order' => 1,
+            'verification_status' => 'verified',
+        ]);
+
+        $migration = require database_path(
+            'migrations/2026_07_22_000000_add_parent_child_relationship_semantics.php'
+        );
+        $migration->up();
+
+        $this->assertDatabaseHas('parent_child_relations', [
+            'id' => $relation->id,
+            'relationship_type' => null,
+            'lineage_order' => 4,
+            'verification_status' => 'needs_review',
+        ]);
+    }
+
+    public function test_adopted_relation_without_marriage_uses_the_enum_cast(): void
+    {
+        $parent = $this->createPersonFixture();
+        $child = $this->createPersonFixture();
+        $relation = ParentChildRelation::create([
+            'parent_id' => $parent->user_id,
+            'child_id' => $child->user_id,
+            'marriage_id' => null,
+            'relationship_type' => ParentChildRelationshipType::ADOPTED,
+            'lineage_order' => 1,
+            'child_order' => null,
+        ]);
+
+        $this->assertSame(
+            ParentChildRelationshipType::ADOPTED,
+            $relation->fresh()->relationship_type
+        );
+        $this->assertNull($relation->fresh()->marriage_id);
+        $this->assertNull($relation->fresh()->child_order);
+    }
+
+    public function test_relationship_semantics_migration_rejects_existing_nit_lineage_mismatch(): void
+    {
+        $parent = $this->createPersonFixture([
+            'family_tree_id' => '1',
+            'legacy_family_tree_id' => '1',
+        ]);
+        $spouse = $this->createPersonFixture([
+            'family_tree_id' => '1.0.1',
+            'legacy_family_tree_id' => null,
+            'is_family_member' => false,
+        ]);
+        $marriage = $this->createMarriageFixture($parent, $spouse, 1);
+        $child = $this->createPersonFixture([
+            'family_tree_id' => '1.1.1',
+            'legacy_family_tree_id' => '1.1',
+            'level' => 2,
+        ]);
+        ParentChildRelation::create([
+            'parent_id' => $parent->user_id,
+            'child_id' => $child->user_id,
+            'marriage_id' => $marriage->marriage_id,
+            'relationship_type' => ParentChildRelationshipType::BIOLOGICAL,
+            'lineage_order' => 2,
+            'child_order' => 1,
+        ]);
+
+        $migration = require database_path(
+            'migrations/2026_07_22_000000_add_parent_child_relationship_semantics.php'
+        );
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('NIT-lineage mismatch');
+
+        $migration->up();
     }
 }

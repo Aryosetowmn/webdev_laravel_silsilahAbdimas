@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Enums\ParentChildRelationshipType;
+use App\Models\FamilyNitAlias;
 use App\Models\Marriage;
 use App\Models\ParentChildRelation;
 use App\Models\User;
@@ -13,7 +15,15 @@ class FamilyTreeDatasetImporter
 {
     private const VERIFICATION_STATUSES = ['unverified', 'needs_review', 'verified'];
 
+    private const SUPPORTED_SCHEMA_VERSIONS = [2, 3];
+
+    private const GENDERS = ['male', 'female'];
+
+    private const MARRIAGE_ROLES = ['husband', 'wife'];
+
     private array $stats = [];
+
+    private array $deferredSpouseLinks = [];
 
     public function __construct(
         private readonly FamilyTreeIdService $ids,
@@ -32,7 +42,10 @@ class FamilyTreeDatasetImporter
                 'marriages_updated' => 0,
                 'relations_created' => 0,
                 'relations_updated' => 0,
+                'aliases_created' => 0,
+                'aliases_updated' => 0,
             ];
+            $this->deferredSpouseLinks = [];
 
             $source = trim($dataset['source']);
             $defaultStatus = $dataset['verification_status'] ?? 'needs_review';
@@ -54,6 +67,8 @@ class FamilyTreeDatasetImporter
                     "roots[{$index}]"
                 );
             }
+
+            $this->resolveDeferredSpouseLinks();
 
             $repairReport = $this->repair->analyze();
             if ($repairReport['errors'] !== []) {
@@ -78,6 +93,7 @@ class FamilyTreeDatasetImporter
             return [
                 'stats' => $this->stats,
                 'repair' => $repairReport['stats'],
+                'warnings' => [],
             ];
         });
     }
@@ -106,6 +122,17 @@ class FamilyTreeDatasetImporter
         if (ParentChildRelation::where('child_id', $root->user_id)->exists()) {
             throw new RuntimeException("{$path} sudah terhubung sebagai child dan tidak dapat menjadi root.");
         }
+
+        // Import the marriage-less adoption branch first. Besides making the
+        // persisted history unambiguous, this exercises the important case
+        // where an adopted child exists before the parent later marries.
+        $this->importAdoptedChildren(
+            $root,
+            $data['adopted_children'] ?? [],
+            $source,
+            $defaultStatus,
+            $path
+        );
 
         $this->importMarriages(
             $root,
@@ -157,6 +184,25 @@ class FamilyTreeDatasetImporter
         }
     }
 
+    private function importAdoptedChildren(
+        User $parent,
+        array $children,
+        string $source,
+        string $defaultStatus,
+        string $parentPath
+    ): void {
+        foreach ($children as $index => $childData) {
+            $this->importChild(
+                $parent,
+                null,
+                $childData,
+                $source,
+                $defaultStatus,
+                "{$parentPath}.adopted_children[{$index}]"
+            );
+        }
+    }
+
     private function upsertMarriage(
         User $member,
         array $data,
@@ -171,12 +217,15 @@ class FamilyTreeDatasetImporter
             ->lockForUpdate()
             ->first();
         $spouseData = $data['spouse'] ?? null;
+        $spouseNit = array_key_exists('spouse_nit', $data)
+            ? trim($data['spouse_nit'])
+            : null;
         $spouse = null;
 
         if ($marriage) {
             $this->assertManagedSource($marriage->source, $source, $path);
 
-            if ($spouseData === null && $marriage->spouse_id !== null) {
+            if ($spouseData === null && $spouseNit === null && $marriage->spouse_id !== null) {
                 throw new RuntimeException("{$path} mendeklarasikan pasangan tidak diketahui, tetapi marriage sudah mempunyai spouse.");
             }
 
@@ -208,10 +257,19 @@ class FamilyTreeDatasetImporter
             );
         }
 
+        $spouseId = $spouse?->user_id;
+        if ($spouseNit !== null && $marriage?->spouse_id !== null) {
+            // Keep an existing internal link until the deferred pass verifies
+            // that spouse_nit still resolves to the same canonical person.
+            $spouseId = (int) $marriage->spouse_id;
+        }
+
         $attributes = [
             'member_id' => $member->user_id,
-            'spouse_id' => $spouse?->user_id,
+            'spouse_id' => $spouseId,
             'marriage_order' => $order,
+            'member_role' => $data['member_role'] ?? null,
+            'spouse_role' => $data['spouse_role'] ?? null,
             'source_page' => $this->nullableString($data['source_page'] ?? null),
             'source' => $source,
             'verification_status' => $data['verification_status'] ?? $defaultStatus,
@@ -228,7 +286,64 @@ class FamilyTreeDatasetImporter
             }
         }
 
+        if ($spouseNit !== null) {
+            $this->deferredSpouseLinks[] = [
+                'marriage_id' => (int) $marriage->marriage_id,
+                'member_id' => (int) $member->user_id,
+                'spouse_nit' => $spouseNit,
+                'path' => $path,
+            ];
+        }
+
         return $marriage;
+    }
+
+    private function resolveDeferredSpouseLinks(): void
+    {
+        foreach ($this->deferredSpouseLinks as $link) {
+            $marriage = Marriage::query()
+                ->lockForUpdate()
+                ->findOrFail($link['marriage_id']);
+            $spouse = $this->findFamilyMemberByNit($link['spouse_nit'], true);
+
+            if (! $spouse) {
+                throw new RuntimeException(
+                    "{$link['path']}.spouse_nit tidak mengarah ke anggota keluarga yang tersedia."
+                );
+            }
+
+            if ((int) $spouse->user_id === $link['member_id']) {
+                throw new RuntimeException(
+                    "{$link['path']}.spouse_nit tidak boleh mengarah ke member yang sama."
+                );
+            }
+
+            if (
+                $marriage->spouse_id !== null
+                && (int) $marriage->spouse_id !== (int) $spouse->user_id
+            ) {
+                throw new RuntimeException(
+                    "{$link['path']}.spouse_nit berbeda dari spouse yang sudah terhubung."
+                );
+            }
+
+            $ownedMarriage = Marriage::query()
+                ->where('spouse_id', $spouse->user_id)
+                ->where('marriage_id', '!=', $marriage->marriage_id)
+                ->lockForUpdate()
+                ->first();
+            if ($ownedMarriage) {
+                throw new RuntimeException(
+                    "{$link['path']}.spouse_nit sudah menjadi spouse pada marriage lain."
+                );
+            }
+
+            if ($marriage->spouse_id === null) {
+                $marriage->spouse_id = $spouse->user_id;
+                $marriage->save();
+                $this->stats['marriages_updated']++;
+            }
+        }
     }
 
     private function createSpouse(
@@ -295,18 +410,21 @@ class FamilyTreeDatasetImporter
 
     private function importChild(
         User $parent,
-        Marriage $marriage,
+        ?Marriage $marriage,
         array $data,
         string $source,
         string $defaultStatus,
         string $path
     ): void {
-        $childOrder = $data['child_order'];
-        $familyTreeId = $this->ids->childId(
-            $parent,
-            $marriage->marriage_order,
-            $childOrder
+        $relationshipType = $this->normalizeRelationshipType(
+            $data['relationship_type'],
+            "{$path}.relationship_type"
         );
+        $lineageOrder = $this->resolveLineageOrder($parent, $data, $path);
+        $childOrder = $marriage === null ? null : (int) $data['child_order'];
+        $familyTreeId = $marriage === null
+            ? $this->ids->adoptionId($parent, $lineageOrder)
+            : $this->ids->childId($parent, (int) $marriage->marriage_order, (int) $childOrder);
         $child = $this->upsertFamilyMember(
             $data,
             $source,
@@ -315,7 +433,7 @@ class FamilyTreeDatasetImporter
                 'family_tree_id' => $familyTreeId,
                 'level' => $parent->level + 1,
                 'parent_id' => $parent->user_id,
-                'parent_marriage_id' => $marriage->marriage_id,
+                'parent_marriage_id' => $marriage?->marriage_id,
                 'child_order' => $childOrder,
             ],
             $path
@@ -329,18 +447,31 @@ class FamilyTreeDatasetImporter
         if ($relation) {
             if (
                 $relation->parent_id !== $parent->user_id
-                || $relation->marriage_id !== $marriage->marriage_id
+                || $this->nullableInt($relation->marriage_id) !== $this->nullableInt($marriage?->marriage_id)
                 || $relation->child_order !== $childOrder
+                || $this->relationshipTypeValue($relation->relationship_type) !== $relationshipType
+                || (int) $relation->lineage_order !== $lineageOrder
             ) {
-                throw new RuntimeException("{$path} sudah mempunyai topology parent/marriage/order yang berbeda.");
+                throw new RuntimeException("{$path} sudah mempunyai topology parent/marriage/type/order yang berbeda.");
             }
         } else {
-            $orderOwner = ParentChildRelation::query()
-                ->where('marriage_id', $marriage->marriage_id)
-                ->where('child_order', $childOrder)
+            $lineageOwner = ParentChildRelation::query()
+                ->where('parent_id', $parent->user_id)
+                ->where('lineage_order', $lineageOrder)
                 ->lockForUpdate()
                 ->first();
-            if ($orderOwner) {
+            if ($lineageOwner) {
+                throw new RuntimeException("{$path} bertabrakan dengan lineage_order yang sudah digunakan.");
+            }
+
+            $orderOwner = $marriage === null
+                ? null
+                : ParentChildRelation::query()
+                    ->where('marriage_id', $marriage->marriage_id)
+                    ->where('child_order', $childOrder)
+                    ->lockForUpdate()
+                    ->first();
+            if ($orderOwner !== null) {
                 throw new RuntimeException("{$path} bertabrakan dengan child_order yang sudah digunakan.");
             }
         }
@@ -348,7 +479,9 @@ class FamilyTreeDatasetImporter
         $attributes = [
             'parent_id' => $parent->user_id,
             'child_id' => $child->user_id,
-            'marriage_id' => $marriage->marriage_id,
+            'marriage_id' => $marriage?->marriage_id,
+            'relationship_type' => $relationshipType,
+            'lineage_order' => $lineageOrder,
             'child_order' => $childOrder,
             'source_page' => $this->nullableString($data['source_page'] ?? null),
             'verification_status' => $data['verification_status'] ?? $defaultStatus,
@@ -364,6 +497,14 @@ class FamilyTreeDatasetImporter
                 $this->stats['relations_updated']++;
             }
         }
+
+        $this->importAdoptedChildren(
+            $child,
+            $data['adopted_children'] ?? [],
+            $source,
+            $defaultStatus,
+            $path
+        );
 
         $this->importMarriages(
             $child,
@@ -382,6 +523,14 @@ class FamilyTreeDatasetImporter
         string $path
     ): User {
         $nit = trim($data['nit']);
+        $canonicalNitAlias = FamilyNitAlias::query()
+            ->where('nit', $nit)
+            ->lockForUpdate()
+            ->first();
+        if ($canonicalNitAlias) {
+            throw new RuntimeException("{$path}.nit sudah digunakan sebagai alias NIT.");
+        }
+
         $user = User::query()
             ->where('legacy_family_tree_id', $nit)
             ->lockForUpdate()
@@ -405,22 +554,102 @@ class FamilyTreeDatasetImporter
         if (! $user) {
             $user = User::create($attributes);
             $this->stats['users_created']++;
+        } else {
+            $this->assertManagedSource($user->source, $source, $path);
+            if (! $user->is_family_member) {
+                throw new RuntimeException("{$path} memakai NIT milik record pasangan eksternal.");
+            }
 
-            return $user;
+            $user->fill($attributes);
+            if ($user->isDirty()) {
+                $user->save();
+                $this->stats['users_updated']++;
+            }
         }
 
-        $this->assertManagedSource($user->source, $source, $path);
-        if (! $user->is_family_member) {
-            throw new RuntimeException("{$path} memakai NIT milik record pasangan eksternal.");
-        }
-
-        $user->fill($attributes);
-        if ($user->isDirty()) {
-            $user->save();
-            $this->stats['users_updated']++;
-        }
+        $this->upsertNitAliases(
+            $user,
+            $data['nit_aliases'] ?? [],
+            $source,
+            $defaultStatus,
+            $path
+        );
 
         return $user;
+    }
+
+    private function upsertNitAliases(
+        User $user,
+        array $aliases,
+        string $source,
+        string $defaultStatus,
+        string $personPath
+    ): void {
+        foreach ($aliases as $index => $data) {
+            $path = "{$personPath}.nit_aliases[{$index}]";
+            $nit = trim($data['nit']);
+            $canonicalOwner = User::query()
+                ->where('legacy_family_tree_id', $nit)
+                ->lockForUpdate()
+                ->first();
+            if ($canonicalOwner) {
+                throw new RuntimeException("{$path}.nit sudah digunakan sebagai NIT canonical.");
+            }
+
+            $alias = FamilyNitAlias::query()
+                ->where('nit', $nit)
+                ->lockForUpdate()
+                ->first();
+            if ($alias && (int) $alias->user_id !== (int) $user->user_id) {
+                throw new RuntimeException("{$path}.nit sudah dimiliki anggota keluarga lain.");
+            }
+
+            $attributes = [
+                'user_id' => $user->user_id,
+                'nit' => $nit,
+                'source_page' => $this->nullableString($data['source_page'] ?? null),
+                'source_notes' => $this->nullableString($data['source_notes'] ?? null),
+                'source' => $source,
+                'verification_status' => $data['verification_status'] ?? $defaultStatus,
+            ];
+
+            if (! $alias) {
+                FamilyNitAlias::create($attributes);
+                $this->stats['aliases_created']++;
+
+                continue;
+            }
+
+            $this->assertManagedSource($alias->source, $source, $path);
+            $alias->fill($attributes);
+            if ($alias->isDirty()) {
+                $alias->save();
+                $this->stats['aliases_updated']++;
+            }
+        }
+    }
+
+    private function findFamilyMemberByNit(string $nit, bool $lock = false): ?User
+    {
+        $nit = trim($nit);
+        $query = User::query()
+            ->where('is_family_member', true)
+            ->where(function ($query) use ($nit) {
+                $query->where('legacy_family_tree_id', $nit)
+                    ->orWhereHas('nitAliases', fn ($aliases) => $aliases->where('nit', $nit));
+            });
+
+        if ($lock) {
+            $query->lockForUpdate();
+        }
+
+        $matches = $query->limit(2)->get();
+
+        if ($matches->count() > 1) {
+            throw new RuntimeException("NIT {$nit} ambigu antara NIT canonical dan alias.");
+        }
+
+        return $matches->first();
     }
 
     private function personFacts(
@@ -430,6 +659,7 @@ class FamilyTreeDatasetImporter
     ): array {
         return [
             'full_name' => trim($data['full_name']),
+            'gender' => $data['gender'] ?? null,
             'address' => $this->nullableString($data['address'] ?? null),
             'birth_year' => isset($data['birth_year']) ? (string) $data['birth_year'] : null,
             'source_page' => $this->nullableString($data['source_page'] ?? null),
@@ -469,8 +699,9 @@ class FamilyTreeDatasetImporter
             'dataset'
         );
 
-        if (($dataset['schema_version'] ?? null) !== 1) {
-            throw new InvalidArgumentException('dataset.schema_version harus bernilai integer 1.');
+        $schemaVersion = $dataset['schema_version'] ?? null;
+        if (! is_int($schemaVersion) || ! in_array($schemaVersion, self::SUPPORTED_SCHEMA_VERSIONS, true)) {
+            throw new InvalidArgumentException('dataset.schema_version harus bernilai integer 2 atau 3.');
         }
 
         $this->assertRequiredString($dataset, 'source', 'dataset');
@@ -494,7 +725,7 @@ class FamilyTreeDatasetImporter
                 throw new InvalidArgumentException("roots[{$index}] harus berupa object.");
             }
 
-            $this->validatePerson($root, "roots[{$index}]", true, $seenNits);
+            $this->validatePerson($root, "roots[{$index}]", true, $seenNits, $schemaVersion);
             $rootId = $root['family_tree_id'];
             if (isset($seenRootIds[$rootId])) {
                 throw new InvalidArgumentException("roots[{$index}].family_tree_id duplikat.");
@@ -507,7 +738,8 @@ class FamilyTreeDatasetImporter
         array $person,
         string $path,
         bool $isRoot,
-        array &$seenNits
+        array &$seenNits,
+        int $schemaVersion
     ): void {
         $allowed = [
             'nit',
@@ -517,9 +749,18 @@ class FamilyTreeDatasetImporter
             'source_page',
             'source_notes',
             'verification_status',
+            'gender',
             'marriages',
+            'adopted_children',
         ];
-        $allowed[] = $isRoot ? 'family_tree_id' : 'child_order';
+        if ($schemaVersion >= 3) {
+            $allowed[] = 'nit_aliases';
+        }
+        if ($isRoot) {
+            $allowed[] = 'family_tree_id';
+        } else {
+            array_push($allowed, 'relationship_type', 'lineage_order', 'child_order');
+        }
         $this->assertAllowedKeys($person, $allowed, $path);
 
         $this->assertRequiredString($person, 'nit', $path);
@@ -530,13 +771,19 @@ class FamilyTreeDatasetImporter
         }
         $seenNits[$nit] = true;
 
+        if ($schemaVersion >= 3) {
+            $this->validateNitAliases(
+                $person['nit_aliases'] ?? [],
+                $path,
+                $seenNits
+            );
+        }
+
         if ($isRoot) {
             $this->assertRequiredString($person, 'family_tree_id', $path);
             if (preg_match('/^\d+$/', $person['family_tree_id']) !== 1) {
                 throw new InvalidArgumentException("{$path}.family_tree_id harus berupa root angka tanpa titik.");
             }
-        } else {
-            $this->assertPositiveInteger($person['child_order'] ?? null, "{$path}.child_order");
         }
 
         $this->validateOptionalPersonFields($person, $path);
@@ -546,30 +793,84 @@ class FamilyTreeDatasetImporter
         }
 
         $orders = [];
+        $lineageOrders = [];
         foreach ($marriages as $index => $marriage) {
             if (! is_array($marriage)) {
                 throw new InvalidArgumentException("{$path}.marriages[{$index}] harus berupa object.");
             }
-            $this->validateMarriage($marriage, "{$path}.marriages[{$index}]", $seenNits);
+            $this->validateMarriage(
+                $marriage,
+                "{$path}.marriages[{$index}]",
+                $seenNits,
+                $schemaVersion,
+                $nit,
+                $lineageOrders
+            );
             $order = $marriage['marriage_order'];
             if (isset($orders[$order])) {
                 throw new InvalidArgumentException("{$path}.marriages mempunyai marriage_order duplikat.");
             }
             $orders[$order] = true;
         }
+
+        $adoptedChildren = $person['adopted_children'] ?? [];
+        if (! is_array($adoptedChildren) || ! array_is_list($adoptedChildren)) {
+            throw new InvalidArgumentException("{$path}.adopted_children harus berupa list.");
+        }
+
+        foreach ($adoptedChildren as $index => $child) {
+            $this->validateChild(
+                $child,
+                "{$path}.adopted_children[{$index}]",
+                false,
+                $seenNits,
+                $schemaVersion,
+                $nit,
+                $lineageOrders
+            );
+        }
     }
 
-    private function validateMarriage(array $marriage, string $path, array &$seenNits): void
-    {
+    private function validateMarriage(
+        array $marriage,
+        string $path,
+        array &$seenNits,
+        int $schemaVersion,
+        string $parentNit,
+        array &$lineageOrders
+    ): void {
+        $allowed = [
+            'marriage_order',
+            'member_role',
+            'spouse_role',
+            'source_page',
+            'verification_status',
+            'spouse',
+            'children',
+        ];
+        if ($schemaVersion >= 3) {
+            $allowed[] = 'spouse_nit';
+        }
         $this->assertAllowedKeys(
             $marriage,
-            ['marriage_order', 'source_page', 'verification_status', 'spouse', 'children'],
+            $allowed,
             $path
         );
         $this->assertPositiveInteger($marriage['marriage_order'] ?? null, "{$path}.marriage_order");
         $this->assertOptionalString($marriage, 'source_page', $path, 255);
         if (array_key_exists('verification_status', $marriage)) {
             $this->assertVerificationStatus($marriage['verification_status'], "{$path}.verification_status");
+        }
+        $this->validateMarriageRoles($marriage, $path);
+
+        if (array_key_exists('spouse', $marriage) && array_key_exists('spouse_nit', $marriage)) {
+            throw new InvalidArgumentException(
+                "{$path}.spouse dan {$path}.spouse_nit tidak boleh dikirim bersamaan."
+            );
+        }
+
+        if (array_key_exists('spouse_nit', $marriage)) {
+            $this->assertRequiredString($marriage, 'spouse_nit', $path);
         }
 
         $spouse = $marriage['spouse'] ?? null;
@@ -579,7 +880,7 @@ class FamilyTreeDatasetImporter
             }
             $this->assertAllowedKeys(
                 $spouse,
-                ['full_name', 'address', 'birth_year', 'source_page', 'source_notes', 'verification_status'],
+                ['full_name', 'gender', 'address', 'birth_year', 'source_page', 'source_notes', 'verification_status'],
                 "{$path}.spouse"
             );
             $this->assertRequiredString($spouse, 'full_name', "{$path}.spouse");
@@ -593,10 +894,15 @@ class FamilyTreeDatasetImporter
 
         $orders = [];
         foreach ($children as $index => $child) {
-            if (! is_array($child)) {
-                throw new InvalidArgumentException("{$path}.children[{$index}] harus berupa object.");
-            }
-            $this->validatePerson($child, "{$path}.children[{$index}]", false, $seenNits);
+            $this->validateChild(
+                $child,
+                "{$path}.children[{$index}]",
+                true,
+                $seenNits,
+                $schemaVersion,
+                $parentNit,
+                $lineageOrders
+            );
             $order = $child['child_order'];
             if (isset($orders[$order])) {
                 throw new InvalidArgumentException("{$path}.children mempunyai child_order duplikat.");
@@ -605,11 +911,94 @@ class FamilyTreeDatasetImporter
         }
     }
 
+    private function validateNitAliases(mixed $aliases, string $personPath, array &$seenNits): void
+    {
+        if (! is_array($aliases) || ! array_is_list($aliases)) {
+            throw new InvalidArgumentException("{$personPath}.nit_aliases harus berupa list.");
+        }
+
+        foreach ($aliases as $index => $alias) {
+            $path = "{$personPath}.nit_aliases[{$index}]";
+            if (! is_array($alias)) {
+                throw new InvalidArgumentException("{$path} harus berupa object.");
+            }
+
+            $this->assertAllowedKeys(
+                $alias,
+                ['nit', 'source_page', 'source_notes', 'verification_status'],
+                $path
+            );
+            $this->assertRequiredString($alias, 'nit', $path);
+            $this->assertOptionalString($alias, 'source_page', $path, 255);
+            $this->assertOptionalString($alias, 'source_notes', $path, null);
+            if (array_key_exists('verification_status', $alias)) {
+                $this->assertVerificationStatus(
+                    $alias['verification_status'],
+                    "{$path}.verification_status"
+                );
+            }
+
+            $nit = trim($alias['nit']);
+            if (isset($seenNits[$nit])) {
+                throw new InvalidArgumentException("{$path}.nit duplikat dalam payload.");
+            }
+            $seenNits[$nit] = true;
+        }
+    }
+
+    private function validateChild(
+        mixed $child,
+        string $path,
+        bool $insideMarriage,
+        array &$seenNits,
+        int $schemaVersion,
+        string $parentNit,
+        array &$lineageOrders
+    ): void {
+        if (! is_array($child)) {
+            throw new InvalidArgumentException("{$path} harus berupa object.");
+        }
+
+        $this->validatePerson($child, $path, false, $seenNits, $schemaVersion);
+
+        if (! array_key_exists('relationship_type', $child)) {
+            throw new InvalidArgumentException("{$path}.relationship_type wajib pada schema version 2 atau 3.");
+        }
+
+        $relationshipType = $this->normalizeRelationshipType(
+            $child['relationship_type'],
+            "{$path}.relationship_type"
+        );
+
+        if (! $insideMarriage && $relationshipType !== $this->adoptedType()) {
+            throw new InvalidArgumentException("{$path} tanpa marriage harus memakai relationship_type adopted.");
+        }
+
+        if ($insideMarriage) {
+            $this->assertPositiveInteger($child['child_order'] ?? null, "{$path}.child_order");
+        } elseif (array_key_exists('child_order', $child) && $child['child_order'] !== null) {
+            throw new InvalidArgumentException("{$path}.child_order harus null atau tidak dikirim untuk adoption branch.");
+        }
+
+        $lineageOrder = $this->resolveLineageOrderFromNit(
+            $parentNit,
+            $child,
+            $path
+        );
+        if (isset($lineageOrders[$lineageOrder])) {
+            throw new InvalidArgumentException(
+                "{$path}.lineage_order bertabrakan dengan {$lineageOrders[$lineageOrder]}."
+            );
+        }
+        $lineageOrders[$lineageOrder] = $path;
+    }
+
     private function validateOptionalPersonFields(array $data, string $path): void
     {
         $this->assertOptionalString($data, 'address', $path, 255);
         $this->assertOptionalString($data, 'source_page', $path, 255);
         $this->assertOptionalString($data, 'source_notes', $path, null);
+        $this->assertNullableEnum($data, 'gender', self::GENDERS, $path);
 
         if (isset($data['birth_year']) && preg_match('/^\d{4}$/', (string) $data['birth_year']) !== 1) {
             throw new InvalidArgumentException("{$path}.birth_year harus null atau empat digit.");
@@ -617,6 +1006,84 @@ class FamilyTreeDatasetImporter
         if (array_key_exists('verification_status', $data)) {
             $this->assertVerificationStatus($data['verification_status'], "{$path}.verification_status");
         }
+    }
+
+    private function resolveLineageOrder(User $parent, array $data, string $path): int
+    {
+        return $this->resolveLineageOrderFromNit(
+            (string) $parent->legacy_family_tree_id,
+            $data,
+            $path
+        );
+    }
+
+    private function resolveLineageOrderFromNit(
+        string $parentNit,
+        array $data,
+        string $path
+    ): int {
+        $parentNit = trim($parentNit);
+        $childNit = trim((string) ($data['nit'] ?? ''));
+        $derivedOrder = null;
+        if (
+            $parentNit !== ''
+            && preg_match('/^'.preg_quote($parentNit, '/').'\.([1-9][0-9]*)$/D', $childNit, $matches) === 1
+        ) {
+            $derivedOrder = (int) $matches[1];
+            $this->assertPositiveLineageOrder($derivedOrder, "{$path}.lineage_order");
+        }
+
+        if (array_key_exists('lineage_order', $data)) {
+            $this->assertPositiveLineageOrder($data['lineage_order'], "{$path}.lineage_order");
+
+            if ($derivedOrder !== null && (int) $data['lineage_order'] !== $derivedOrder) {
+                throw new InvalidArgumentException(
+                    "{$path}.lineage_order harus sama dengan suffix NIT sumber ({$derivedOrder})."
+                );
+            }
+
+            return (int) $data['lineage_order'];
+        }
+
+        if ($derivedOrder !== null) {
+            return $derivedOrder;
+        }
+
+        throw new InvalidArgumentException(
+            "{$path}.lineage_order wajib karena NIT child tidak dapat dipetakan langsung dari NIT parent."
+        );
+    }
+
+    private function normalizeRelationshipType(mixed $value, string $path): string
+    {
+        $normalized = $this->relationshipTypeValue($value);
+        $supported = [$this->biologicalType(), $this->adoptedType()];
+        if ($normalized === null || ! in_array($normalized, $supported, true)) {
+            throw new InvalidArgumentException(
+                "{$path} harus salah satu: ".implode(', ', $supported).'.'
+            );
+        }
+
+        return $normalized;
+    }
+
+    private function relationshipTypeValue(mixed $value): ?string
+    {
+        if ($value instanceof \BackedEnum) {
+            return (string) $value->value;
+        }
+
+        return is_string($value) ? strtolower(trim($value)) : null;
+    }
+
+    private function biologicalType(): string
+    {
+        return $this->relationshipTypeValue(ParentChildRelationshipType::BIOLOGICAL) ?? 'biological';
+    }
+
+    private function adoptedType(): string
+    {
+        return $this->relationshipTypeValue(ParentChildRelationshipType::ADOPTED) ?? 'adopted';
     }
 
     private function assertRequiredString(array $data, string $key, string $path): void
@@ -653,11 +1120,60 @@ class FamilyTreeDatasetImporter
         }
     }
 
+    private function assertPositiveLineageOrder($value, string $path): void
+    {
+        if (! is_int($value) || $value < 1 || $value > 4294967295) {
+            throw new InvalidArgumentException("{$path} harus berupa unsigned integer positif.");
+        }
+    }
+
     private function assertVerificationStatus($status, string $path): void
     {
         if (! is_string($status) || ! in_array($status, self::VERIFICATION_STATUSES, true)) {
             throw new InvalidArgumentException(
                 "{$path} harus salah satu: ".implode(', ', self::VERIFICATION_STATUSES).'.'
+            );
+        }
+    }
+
+    private function validateMarriageRoles(array $marriage, string $path): void
+    {
+        $this->assertNullableEnum($marriage, 'member_role', self::MARRIAGE_ROLES, $path);
+        $this->assertNullableEnum($marriage, 'spouse_role', self::MARRIAGE_ROLES, $path);
+
+        $memberRole = $marriage['member_role'] ?? null;
+        $spouseRole = $marriage['spouse_role'] ?? null;
+        if ($memberRole === null && $spouseRole === null) {
+            return;
+        }
+
+        if (
+            ! is_string($memberRole)
+            || ! is_string($spouseRole)
+            || $memberRole === $spouseRole
+        ) {
+            throw new InvalidArgumentException(
+                "{$path}.member_role dan {$path}.spouse_role harus husband/wife yang saling melengkapi atau keduanya null."
+            );
+        }
+    }
+
+    /**
+     * @param  array<int, string>  $allowed
+     */
+    private function assertNullableEnum(
+        array $data,
+        string $key,
+        array $allowed,
+        string $path
+    ): void {
+        if (! array_key_exists($key, $data) || $data[$key] === null) {
+            return;
+        }
+
+        if (! is_string($data[$key]) || ! in_array($data[$key], $allowed, true)) {
+            throw new InvalidArgumentException(
+                "{$path}.{$key} harus salah satu: ".implode(', ', $allowed).', atau null.'
             );
         }
     }
@@ -681,5 +1197,10 @@ class FamilyTreeDatasetImporter
         $value = trim((string) $value);
 
         return $value === '' ? null : $value;
+    }
+
+    private function nullableInt($value): ?int
+    {
+        return $value === null ? null : (int) $value;
     }
 }

@@ -257,7 +257,10 @@ class CredentialContextApiTest extends TestCase
             ->assertForbidden();
         $this->postJson('/api/family-members/'.$unrelated->user_id.'/children', [])
             ->assertForbidden();
-        $this->postJson('/api/family-members/'.$unrelated->user_id.'/marriages', [])
+        $this->postJson('/api/family-members/'.$unrelated->user_id.'/marriages', [
+            'member_role' => 'husband',
+            'spouse_unknown' => true,
+        ])
             ->assertForbidden();
         $this->patchJson('/api/marriages/'.$unrelatedMarriage->marriage_id, [])
             ->assertForbidden();

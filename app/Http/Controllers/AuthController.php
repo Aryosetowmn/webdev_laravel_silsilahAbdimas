@@ -31,10 +31,18 @@ class AuthController extends Controller
             ], 503);
         }
 
-        $member = User::query()
-            ->where('legacy_family_tree_id', trim($validated['nit']))
+        $nit = trim($validated['nit']);
+        $matchingMembers = User::query()
             ->where('is_family_member', true)
-            ->first();
+            ->where(function ($query) use ($nit) {
+                $query->where('legacy_family_tree_id', $nit)
+                    ->orWhereHas('nitAliases', fn ($aliases) => $aliases->where('nit', $nit));
+            })
+            ->limit(2)
+            ->get();
+        $member = $matchingMembers->count() === 1
+            ? $matchingMembers->first()
+            : null;
         $passwordIsValid = hash_equals($loginPassword, $validated['password']);
 
         if (! $member || ! $passwordIsValid) {

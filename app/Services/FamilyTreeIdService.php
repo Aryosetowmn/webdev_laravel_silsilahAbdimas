@@ -18,20 +18,19 @@ class FamilyTreeIdService
     public function childId(User $parent, int $marriageOrder, int $childOrder): string
     {
         $parentId = $this->personId($parent);
-        $parentLevel = (int) $parent->level;
-
-        if ($parentLevel < 1) {
-            throw new InvalidArgumentException('Parent level must be an explicit positive integer.');
-        }
 
         $this->assertPositive($marriageOrder, 'marriage_order');
         $this->assertPositive($childOrder, 'child_order');
 
-        if ($parentLevel === 1 && $marriageOrder === 1) {
-            return $parentId.'.'.$childOrder;
-        }
-
         return $parentId.'.'.$marriageOrder.'.'.$childOrder;
+    }
+
+    public function adoptionId(User $parent, int $lineageOrder): string
+    {
+        $parentId = $this->personId($parent);
+        $this->assertPositive($lineageOrder, 'lineage_order');
+
+        return $parentId.'.a.'.$lineageOrder;
     }
 
     private function personId(User $person): string

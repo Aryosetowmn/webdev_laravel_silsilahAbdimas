@@ -2,6 +2,9 @@
 
 namespace App\Models;
 
+use App\Enums\MarriageRole;
+use App\Enums\PersonGender;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -32,6 +35,7 @@ class User extends Authenticatable
         'full_name',
         'address',
         'birth_year',
+        'gender',
         'avatar',
         'source_page',
         'source_notes',
@@ -45,6 +49,7 @@ class User extends Authenticatable
         'child_order' => 'integer',
         'level' => 'integer',
         'is_family_member' => 'boolean',
+        'gender' => PersonGender::class,
     ];
 
     public function getAvatarUrlAttribute(): ?string
@@ -89,6 +94,31 @@ class User extends Authenticatable
         return $this->hasMany(Marriage::class, 'spouse_id', 'user_id');
     }
 
+    /**
+     * Query every marriage this person participates in, regardless of which
+     * side stores the canonical lineage ownership.
+     */
+    public function participatingMarriagesQuery(): Builder
+    {
+        return Marriage::query()->forParticipant($this);
+    }
+
+    public function participatingMarriagesAsRoleQuery(MarriageRole $role): Builder
+    {
+        return Marriage::query()->forParticipantRole($this, $role);
+    }
+
+    public function roleInMarriage(Marriage $marriage): ?MarriageRole
+    {
+        return $marriage->roleFor($this);
+    }
+
+    public function nitAliases(): HasMany
+    {
+        return $this->hasMany(FamilyNitAlias::class, 'user_id', 'user_id')
+            ->orderBy('nit');
+    }
+
     public function parentChildRelation(): HasOne
     {
         return $this->hasOne(ParentChildRelation::class, 'child_id', 'user_id');
@@ -97,7 +127,8 @@ class User extends Authenticatable
     public function childRelations(): HasMany
     {
         return $this->hasMany(ParentChildRelation::class, 'parent_id', 'user_id')
-            ->orderBy('child_order');
+            ->orderBy('lineage_order')
+            ->orderBy('id');
     }
 
     public function relatedChildren(): BelongsToMany
@@ -112,11 +143,13 @@ class User extends Authenticatable
         )
             ->withPivot([
                 'marriage_id',
+                'relationship_type',
+                'lineage_order',
                 'child_order',
                 'source_page',
                 'verification_status',
             ])
             ->withTimestamps()
-            ->orderByPivot('child_order');
+            ->orderByPivot('lineage_order');
     }
 }

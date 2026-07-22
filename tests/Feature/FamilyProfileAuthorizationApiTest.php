@@ -77,7 +77,10 @@ class FamilyProfileAuthorizationApiTest extends TestCase
             ['postJson', '/api/family-members/1/children', []],
             ['patchJson', '/api/family-members/1', []],
             ['deleteJson', '/api/family-members/1', []],
-            ['postJson', '/api/family-members/1/marriages', []],
+            ['postJson', '/api/family-members/1/marriages', [
+                'member_role' => 'husband',
+                'spouse_unknown' => true,
+            ]],
             ['patchJson', '/api/marriages/1', []],
             ['deleteJson', '/api/marriages/1', []],
             ['patchJson', '/api/parent-child-relations/1', []],
@@ -169,7 +172,7 @@ class FamilyProfileAuthorizationApiTest extends TestCase
             ->assertJsonPath('data.birth_year', '1980');
     }
 
-    public function test_family_factual_update_rejects_nit_and_avatar_fields(): void
+    public function test_family_factual_update_rejects_identity_avatar_and_relation_fields(): void
     {
         $member = $this->createPersonFixture([
             'family_tree_id' => '1',
@@ -195,6 +198,18 @@ class FamilyProfileAuthorizationApiTest extends TestCase
         ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('avatar');
+
+        $this->patchJson('/api/profile', [
+            'relationship_type' => 'adopted',
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('relationship_type');
+
+        $this->patchJson('/api/family-members/'.$member->user_id, [
+            'lineage_order' => 99,
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('lineage_order');
 
         $this->assertDatabaseHas('users', [
             'user_id' => $member->user_id,

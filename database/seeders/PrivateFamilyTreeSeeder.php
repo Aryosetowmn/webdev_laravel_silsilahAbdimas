@@ -45,7 +45,11 @@ class PrivateFamilyTreeSeeder extends Seeder
             throw new RuntimeException('Private family seed harus berupa JSON object.');
         }
 
-        $importer->import($dataset);
+        $result = $importer->import($dataset);
+
+        foreach ($result['warnings'] ?? [] as $warning) {
+            $this->command?->warn($warning);
+        }
 
         $this->command?->info('Private family dataset berhasil diimpor.');
     }

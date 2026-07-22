@@ -34,15 +34,15 @@ return [
     | Development seed mode
     |--------------------------------------------------------------------------
     |
-    | Keep the framework default at "none" so an environment that does not
+    | Keep the framework fallback at "none" so an environment that does not
     | explicitly configure seeding never imports development or private data.
-    | A fresh local clone may opt into the tracked synthetic dataset through
-    | .env.example, while real family data remains outside Git.
+    | The local .env.example explicitly selects "private" as the project
+    | workflow, while the real family payload always remains outside Git.
     |
     */
     'seed_mode' => env('FAMILY_SEED_MODE', 'none'),
 
     'private_seed' => [
-        'path' => env('FAMILY_PRIVATE_SEED_PATH', 'private-data/family-tree.json'),
+        'path' => env('FAMILY_PRIVATE_SEED_PATH', 'private-data/data-keseluruhan.json'),
     ],
 ];

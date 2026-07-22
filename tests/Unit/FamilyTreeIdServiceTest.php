@@ -26,12 +26,12 @@ class FamilyTreeIdServiceTest extends TestCase
         $this->assertSame(2, $person->level);
     }
 
-    public function test_first_marriage_of_branch_root_keeps_short_legacy_child_ids(): void
+    public function test_first_marriage_uses_the_same_canonical_pattern_as_every_other_marriage(): void
     {
         $root = $this->person('1', 1);
 
-        $this->assertSame('1.1', $this->service->childId($root, 1, 1));
-        $this->assertSame('1.2', $this->service->childId($root, 1, 2));
+        $this->assertSame('1.1.1', $this->service->childId($root, 1, 1));
+        $this->assertSame('1.1.2', $this->service->childId($root, 1, 2));
     }
 
     public function test_second_root_marriage_uses_marriage_segment_to_avoid_collision(): void
@@ -41,7 +41,7 @@ class FamilyTreeIdServiceTest extends TestCase
         $firstMarriageSecondChild = $this->service->childId($root, 1, 2);
         $secondMarriageFirstChild = $this->service->childId($root, 2, 1);
 
-        $this->assertSame('1.2', $firstMarriageSecondChild);
+        $this->assertSame('1.1.2', $firstMarriageSecondChild);
         $this->assertSame('1.2.1', $secondMarriageFirstChild);
         $this->assertNotSame($firstMarriageSecondChild, $secondMarriageFirstChild);
     }
@@ -52,6 +52,14 @@ class FamilyTreeIdServiceTest extends TestCase
 
         $this->assertSame('1.1.1.1', $this->service->childId($parent, 1, 1));
         $this->assertSame('1.1.2.3', $this->service->childId($parent, 2, 3));
+    }
+
+    public function test_adoption_branch_uses_a_distinct_lowercase_namespace(): void
+    {
+        $parent = $this->person('1.1.1', 2);
+
+        $this->assertSame('1.1.1.a.1', $this->service->adoptionId($parent, 1));
+        $this->assertSame('1.1.1.a.12', $this->service->adoptionId($parent, 12));
     }
 
     private function person(string $familyTreeId, int $level): User

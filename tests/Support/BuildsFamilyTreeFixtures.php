@@ -2,6 +2,7 @@
 
 namespace Tests\Support;
 
+use App\Enums\ParentChildRelationshipType;
 use App\Models\Marriage;
 use App\Models\ParentChildRelation;
 use App\Models\User;
@@ -34,6 +35,7 @@ trait BuildsFamilyTreeFixtures
             'level' => 1,
             'is_family_member' => true,
             'full_name' => 'Fixture Person '.self::$fixtureSequence,
+            'gender' => null,
             'address' => null,
             'birth_year' => null,
             'avatar' => null,
@@ -52,6 +54,8 @@ trait BuildsFamilyTreeFixtures
         $marriage->forceFill([
             'member_id' => $member->user_id,
             'spouse_id' => $spouse->user_id,
+            'member_role' => null,
+            'spouse_role' => null,
             'marriage_order' => $marriageOrder,
         ]);
         $marriage->save();
@@ -62,15 +66,22 @@ trait BuildsFamilyTreeFixtures
     protected function createParentChildRelationFixture(
         User $parent,
         User $child,
-        Marriage $marriage,
-        int $childOrder
+        ?Marriage $marriage,
+        ?int $childOrder,
+        ParentChildRelationshipType|string $relationshipType = ParentChildRelationshipType::BIOLOGICAL,
+        ?int $lineageOrder = null
     ): ParentChildRelation {
+        $relationshipType = $relationshipType instanceof ParentChildRelationshipType
+            ? $relationshipType->value
+            : $relationshipType;
         $relation = new ParentChildRelation;
         $relation->forceFill([
             'parent_id' => $parent->user_id,
             'child_id' => $child->user_id,
-            'marriage_id' => $marriage->marriage_id,
+            'marriage_id' => $marriage?->marriage_id,
             'child_order' => $childOrder,
+            'relationship_type' => $relationshipType,
+            'lineage_order' => $lineageOrder ?? $childOrder ?? 1,
         ]);
         $relation->save();
 

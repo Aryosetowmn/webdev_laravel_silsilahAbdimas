@@ -2,6 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\MarriageRole;
+use App\Enums\PersonGender;
+use App\Http\Requests\StoreMarriageRequest;
+use App\Http\Requests\UpdateMarriageRequest;
 use App\Models\Marriage;
 use App\Models\ParentChildRelation;
 use App\Models\User;
@@ -9,7 +13,10 @@ use App\Services\AvatarStorageService;
 use App\Services\FamilyAccessService;
 use App\Services\FamilyTreeIdService;
 use App\Services\FamilyTreeRepairService;
+use App\Services\MarriageRoleService;
 use App\Support\PersonResponse;
+use DomainException;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -19,7 +26,8 @@ class MarriageController extends Controller
     public function __construct(
         private readonly AvatarStorageService $avatars,
         private readonly FamilyAccessService $familyAccess,
-        private readonly PersonResponse $people
+        private readonly PersonResponse $people,
+        private readonly MarriageRoleService $roles
     ) {}
 
     public function index(Request $request, int $memberId)
@@ -29,10 +37,12 @@ class MarriageController extends Controller
 
         return response()->json([
             'message' => 'Daftar pernikahan anggota keluarga',
-            'data' => $member->marriages()
+            'data' => $member->participatingMarriagesQuery()
                 ->with(['member', 'spouse', 'childRelations.child'])
+                ->orderBy('marriage_order')
+                ->orderBy('marriage_id')
                 ->get()
-                ->map(fn (Marriage $marriage) => $this->marriageResponse($marriage))
+                ->map(fn (Marriage $marriage) => $this->marriageResponse($marriage, $member))
                 ->all(),
         ]);
     }
@@ -40,231 +50,353 @@ class MarriageController extends Controller
     public function show(Request $request, int $id)
     {
         $marriage = Marriage::with(['member', 'spouse', 'childRelations.child'])->findOrFail($id);
-        $this->familyAccess->authorize($request->user(), $marriage->member);
+        $perspective = $this->resolveReadPerspective($request->user(), $marriage);
 
         return response()->json([
             'message' => 'Detail pernikahan',
-            'data' => $this->marriageResponse($marriage),
+            'data' => $this->marriageResponse($marriage, $perspective),
         ]);
     }
 
-    public function store(Request $request, int $memberId, FamilyTreeIdService $idService)
-    {
+    public function store(
+        StoreMarriageRequest $request,
+        int $memberId,
+        FamilyTreeIdService $idService
+    ) {
         $member = User::findOrFail($memberId);
         $this->familyAccess->authorize($request->user(), $member);
+        $familyRootId = $this->familyAccess->rootId($member);
+        if ($familyRootId === null) {
+            throw ValidationException::withMessages([
+                'member_id' => 'Root keluarga member tidak dapat ditentukan dari relasi eksplisit.',
+            ]);
+        }
 
-        $validated = $request->validate([
-            'member_id' => ['missing'],
-            'person_user_id' => ['missing'],
-            'primary_child_id' => ['missing'],
-            'user_id' => ['missing'],
-            'actor_id' => ['missing'],
-            'authenticated_member_id' => ['missing'],
-            'spouse_id' => ['nullable', 'integer'],
-            'spouse_user_id' => ['missing'],
-            'related_user_id' => ['missing'],
-            'spouse_unknown' => ['sometimes', 'boolean'],
-            'spouse' => ['nullable', 'array'],
-            'spouse.full_name' => ['nullable', 'string', 'max:255'],
-            'spouse.address' => ['nullable', 'string', 'max:255'],
-            'spouse.birth_year' => ['nullable', 'digits:4'],
-            'spouse.nit' => ['missing'],
-            'spouse.family_tree_id' => ['missing'],
-            'spouse.level' => ['missing'],
-            'spouse.avatar' => ['missing'],
-            'spouse.remove_avatar' => ['missing'],
-        ]);
+        $validated = $request->validated();
+        $memberRole = MarriageRole::from($validated['member_role']);
+        $spouseRole = $this->roles->complementaryRole($memberRole);
 
-        $spouseId = array_key_exists('spouse_id', $validated) && $validated['spouse_id'] !== null
-            ? (int) $validated['spouse_id']
-            : null;
         $spouseData = $validated['spouse'] ?? [];
         $spouseUnknown = (bool) ($validated['spouse_unknown'] ?? false);
         $hasInlineSpouse = ! empty($spouseData['full_name']);
 
-        if ($spouseId === null && ! $hasInlineSpouse && ! $spouseUnknown) {
+        if (! $hasInlineSpouse && ! $spouseUnknown) {
             throw ValidationException::withMessages([
-                'spouse' => 'Pilih spouse_id, isi data spouse, atau tandai spouse_unknown.',
+                'spouse' => 'Isi data spouse atau tandai spouse_unknown.',
             ]);
         }
-        if (($spouseId !== null ? 1 : 0) + ($hasInlineSpouse ? 1 : 0) + ($spouseUnknown ? 1 : 0) > 1) {
+        if ($hasInlineSpouse && $spouseUnknown) {
             throw ValidationException::withMessages([
-                'spouse' => 'Gunakan tepat satu sumber pasangan: spouse_id, objek spouse, atau spouse_unknown.',
-            ]);
-        }
-        if ($spouseId !== null && (int) $spouseId === $memberId) {
-            throw ValidationException::withMessages(['spouse_id' => 'Anggota tidak dapat menikah dengan dirinya sendiri.']);
-        }
-
-        $marriage = DB::transaction(function () use (
-            $memberId,
-            $spouseId,
-            $spouseData,
-            $spouseUnknown,
-            $idService
-        ) {
-            $member = User::query()->lockForUpdate()->findOrFail($memberId);
-            if (! $member->is_family_member || $member->family_tree_id === null || $member->level === null) {
-                throw ValidationException::withMessages([
-                    'member_id' => 'Pernikahan harus dimiliki anggota keluarga yang sudah mempunyai ID dan level.',
-                ]);
-            }
-
-            $order = (int) Marriage::where('member_id', $member->user_id)->max('marriage_order') + 1;
-            $spouse = null;
-
-            if ($spouseId !== null) {
-                $spouse = User::query()->lockForUpdate()->find((int) $spouseId);
-                if (! $spouse) {
-                    throw ValidationException::withMessages([
-                        'spouse_id' => 'Data pasangan eksternal tidak tersedia untuk ditautkan.',
-                    ]);
-                }
-                $this->assertEligibleSpouse($member, $spouse);
-
-                if (! $spouse->is_family_member) {
-                    $spouse->update([
-                        'family_tree_id' => $idService->spouseId($member, $order),
-                        'level' => $member->level,
-                    ]);
-                }
-            } elseif (! $spouseUnknown) {
-                $spouse = User::create([
-                    'family_tree_id' => $idService->spouseId($member, $order),
-                    'level' => $member->level,
-                    'is_family_member' => false,
-                    'full_name' => $spouseData['full_name'],
-                    'address' => $spouseData['address'] ?? null,
-                    'birth_year' => $spouseData['birth_year'] ?? null,
-                    'source' => 'user_input',
-                    'verification_status' => 'unverified',
-                ]);
-            }
-
-            return Marriage::create([
-                'member_id' => $member->user_id,
-                'spouse_id' => $spouse?->user_id,
-                'marriage_order' => $order,
-                'source' => 'user_input',
-                'verification_status' => 'unverified',
-            ]);
-        });
-
-        return response()->json([
-            'message' => 'Pernikahan berhasil ditambahkan',
-            'data' => $this->marriageResponse(
-                $marriage->load(['member', 'spouse', 'childRelations.child'])
-            ),
-        ], 201);
-    }
-
-    public function update(Request $request, int $id, FamilyTreeIdService $idService)
-    {
-        $authorizationMarriage = Marriage::with('member')->findOrFail($id);
-        $this->familyAccess->authorize($request->user(), $authorizationMarriage->member);
-
-        $validated = $request->validate([
-            'spouse_id' => ['nullable', 'integer'],
-            'spouse' => ['nullable', 'array'],
-            'spouse.full_name' => ['sometimes', 'required', 'string', 'max:255'],
-            'spouse.address' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'spouse.birth_year' => ['sometimes', 'nullable', 'digits:4'],
-            'spouse.avatar' => ['missing'],
-            'spouse.remove_avatar' => ['missing'],
-            'member_id' => ['missing'],
-            'person_user_id' => ['missing'],
-            'primary_child_id' => ['missing'],
-            'spouse_user_id' => ['missing'],
-            'related_user_id' => ['missing'],
-            'user_id' => ['missing'],
-            'actor_id' => ['missing'],
-            'authenticated_member_id' => ['missing'],
-            'marriage_order' => ['missing'],
-        ]);
-
-        $hasSpouseId = array_key_exists('spouse_id', $validated) && $validated['spouse_id'] !== null;
-        $hasSpouseData = array_key_exists('spouse', $validated);
-        if (($hasSpouseId ? 1 : 0) + ($hasSpouseData ? 1 : 0) !== 1) {
-            throw ValidationException::withMessages([
-                'spouse' => 'Kirim tepat satu: spouse_id atau objek spouse.',
+                'spouse' => 'Gunakan tepat satu sumber pasangan: objek spouse atau spouse_unknown.',
             ]);
         }
 
-        $marriage = DB::transaction(function () use ($id, $idService, $validated, $hasSpouseId) {
-            $marriage = Marriage::query()->lockForUpdate()->findOrFail($id);
-            $member = User::query()->lockForUpdate()->findOrFail($marriage->member_id);
-            $currentSpouse = $marriage->spouse_id === null
-                ? null
-                : User::query()->lockForUpdate()->findOrFail($marriage->spouse_id);
-
-            if ($hasSpouseId) {
-                $candidate = User::query()->lockForUpdate()->find((int) $validated['spouse_id']);
-                if (! $candidate) {
+        try {
+            $marriage = DB::transaction(function () use (
+                $memberId,
+                $spouseData,
+                $spouseUnknown,
+                $idService,
+                $familyRootId,
+                $memberRole,
+                $spouseRole
+            ) {
+                $familyRoot = User::query()->lockForUpdate()->findOrFail($familyRootId);
+                $member = $familyRootId === $memberId
+                    ? $familyRoot
+                    : User::query()->lockForUpdate()->findOrFail($memberId);
+                if (! $member->is_family_member || $member->family_tree_id === null || $member->level === null) {
                     throw ValidationException::withMessages([
-                        'spouse_id' => 'Data pasangan eksternal tidak tersedia untuk ditautkan.',
-                    ]);
-                }
-                if ($currentSpouse && $currentSpouse->user_id !== $candidate->user_id) {
-                    throw ValidationException::withMessages([
-                        'spouse_id' => 'Pasangan yang sudah terhubung tidak dapat diganti langsung. Hapus pernikahan kosong atau lakukan kurasi relasi.',
+                        'member_id' => 'Pernikahan harus dimiliki anggota keluarga yang sudah mempunyai ID dan level.',
                     ]);
                 }
 
-                $this->assertEligibleSpouse($member, $candidate, $marriage->marriage_id);
-                $candidate->update([
-                    'family_tree_id' => $idService->spouseId($member, $marriage->marriage_order),
-                    'level' => $member->level,
-                ]);
-                if ($marriage->spouse_id === null) {
-                    $marriage->update([
-                        'spouse_id' => $candidate->user_id,
-                        'source' => 'user_input',
-                        'verification_status' => 'unverified',
+                $maximumOrder = (int) Marriage::where('member_id', $member->user_id)->max('marriage_order');
+                if ($maximumOrder >= 65535) {
+                    throw ValidationException::withMessages([
+                        'member_id' => 'Anggota sudah mencapai batas urutan pernikahan.',
                     ]);
                 }
-            } else {
-                $spouseData = $validated['spouse'] ?? [];
-                if ($currentSpouse) {
-                    if ($currentSpouse->is_family_member) {
+                $order = $maximumOrder + 1;
+                $spouse = null;
+
+                if (! $spouseUnknown) {
+                    $spouseFamilyTreeId = $idService->spouseId($member, $order);
+                    if (strlen($spouseFamilyTreeId) > 255) {
                         throw ValidationException::withMessages([
-                            'spouse' => 'Profil pasangan anggota inti harus diperbarui melalui endpoint anggota keluarga.',
+                            'member_id' => 'Family tree ID pasangan yang dihasilkan melebihi batas penyimpanan.',
                         ]);
                     }
-                    if ($spouseData === []) {
-                        throw ValidationException::withMessages(['spouse' => 'Isi minimal satu data pasangan.']);
-                    }
-
-                    $currentSpouse->update(array_merge($spouseData, [
-                        'source' => 'user_input',
-                        'verification_status' => 'unverified',
-                    ]));
-                } else {
-                    if (empty($spouseData['full_name'])) {
-                        throw ValidationException::withMessages([
-                            'spouse.full_name' => 'Nama pasangan wajib diisi untuk melengkapi pasangan yang belum diketahui.',
-                        ]);
-                    }
-
                     $spouse = User::create([
-                        'family_tree_id' => $idService->spouseId($member, $marriage->marriage_order),
+                        'family_tree_id' => $spouseFamilyTreeId,
                         'level' => $member->level,
                         'is_family_member' => false,
                         'full_name' => $spouseData['full_name'],
+                        'gender' => $spouseData['gender'] ?? null,
                         'address' => $spouseData['address'] ?? null,
                         'birth_year' => $spouseData['birth_year'] ?? null,
                         'source' => 'user_input',
                         'verification_status' => 'unverified',
                     ]);
-                    $marriage->update([
-                        'spouse_id' => $spouse->user_id,
-                        'source' => 'user_input',
-                        'verification_status' => 'unverified',
+
+                    try {
+                        $this->roles->assertGenderMatchesRole($spouse, $spouseRole);
+                    } catch (DomainException $exception) {
+                        throw ValidationException::withMessages([
+                            'spouse.gender' => $exception->getMessage(),
+                        ]);
+                    }
+                }
+
+                $this->roles->assertAssignment(
+                    $member,
+                    $spouse,
+                    $memberRole,
+                    $spouseRole
+                );
+
+                return Marriage::create([
+                    'member_id' => $member->user_id,
+                    'spouse_id' => $spouse?->user_id,
+                    'member_role' => $memberRole,
+                    'spouse_role' => $spouseRole,
+                    'marriage_order' => $order,
+                    'source' => 'user_input',
+                    'verification_status' => 'unverified',
+                ]);
+            }, 3);
+        } catch (DomainException $exception) {
+            $this->throwRoleValidation($exception);
+        } catch (QueryException $exception) {
+            $this->throwIdentifierConflict($exception, 'Pernikahan gagal dibuat karena urutan atau ID pasangan sudah digunakan.');
+        }
+
+        return response()->json([
+            'message' => 'Pernikahan berhasil ditambahkan',
+            'data' => $this->marriageResponse(
+                $marriage->load(['member', 'spouse', 'childRelations.child']),
+                $member
+            ),
+        ], 201);
+    }
+
+    public function update(
+        UpdateMarriageRequest $request,
+        int $id,
+        FamilyTreeIdService $idService
+    ) {
+        $authorizationMarriage = Marriage::with('member')->findOrFail($id);
+        $this->familyAccess->authorize($request->user(), $authorizationMarriage->member);
+        $familyRootId = $this->familyAccess->rootId($authorizationMarriage->member);
+        if ($familyRootId === null) {
+            throw ValidationException::withMessages([
+                'marriage' => 'Root keluarga pernikahan tidak dapat ditentukan dari relasi eksplisit.',
+            ]);
+        }
+
+        $validated = $request->validated();
+
+        $hasSpouseData = array_key_exists('spouse', $validated);
+        $hasMemberRole = array_key_exists('member_role', $validated);
+        if (! $hasSpouseData && ! $hasMemberRole) {
+            throw ValidationException::withMessages([
+                'marriage' => 'Kirim member_role atau objek spouse yang berisi fakta pasangan.',
+            ]);
+        }
+
+        try {
+            $marriage = DB::transaction(function () use (
+                $id,
+                $idService,
+                $validated,
+                $familyRootId,
+                $hasSpouseData
+            ) {
+                $snapshot = Marriage::query()->findOrFail($id);
+                $memberId = (int) $snapshot->member_id;
+
+                // Every structural mutation locks the owning member before the
+                // marriage/relation rows. Keeping one lock order prevents a child
+                // create and marriage update from deadlocking each other.
+                $familyRoot = User::query()->lockForUpdate()->findOrFail($familyRootId);
+                $member = $familyRootId === $memberId
+                    ? $familyRoot
+                    : User::query()->lockForUpdate()->findOrFail($memberId);
+                $marriage = Marriage::query()->lockForUpdate()->findOrFail($id);
+                if ((int) $marriage->member_id !== $memberId) {
+                    throw ValidationException::withMessages([
+                        'marriage' => 'Pernikahan berubah saat diproses. Muat ulang data lalu coba kembali.',
                     ]);
                 }
-            }
 
-            return $marriage->fresh(['member', 'spouse', 'childRelations.child']);
-        });
+                $spouseIds = collect([$marriage->spouse_id])
+                    ->filter(fn ($spouseId) => $spouseId !== null)
+                    ->map(fn ($spouseId) => (int) $spouseId)
+                    ->unique()
+                    ->sort()
+                    ->values();
+                $lockedSpouses = $spouseIds->isEmpty()
+                    ? collect()
+                    : User::query()
+                        ->whereKey($spouseIds->all())
+                        ->orderBy('user_id')
+                        ->lockForUpdate()
+                        ->get()
+                        ->keyBy(fn (User $spouse) => (int) $spouse->getKey());
+                $currentSpouse = $marriage->spouse_id === null
+                    ? null
+                    : $lockedSpouses->get((int) $marriage->spouse_id);
+                if ($marriage->spouse_id !== null && ! $currentSpouse instanceof User) {
+                    throw ValidationException::withMessages([
+                        'spouse' => 'Record pasangan saat ini tidak ditemukan.',
+                    ]);
+                }
+
+                $spouseData = $validated['spouse'] ?? [];
+                $requestedMemberRole = isset($validated['member_role'])
+                    ? MarriageRole::from($validated['member_role'])
+                    : null;
+                $isRoleClassified = $marriage->hasComplementaryRoles();
+
+                if ($requestedMemberRole instanceof MarriageRole) {
+                    if (
+                        $isRoleClassified
+                        && $marriage->member_role !== $requestedMemberRole
+                    ) {
+                        throw ValidationException::withMessages([
+                            'member_role' => 'Role pernikahan yang sudah diklasifikasikan tidak dapat diubah.',
+                        ]);
+                    }
+
+                    $requestedSpouseRole = $requestedMemberRole->opposite();
+                    $this->roles->assertClassification(
+                        $member,
+                        $currentSpouse,
+                        $requestedMemberRole,
+                        $requestedSpouseRole,
+                        $marriage
+                    );
+
+                    if (! $isRoleClassified) {
+                        $marriage->update([
+                            'member_role' => $requestedMemberRole,
+                            'spouse_role' => $requestedSpouseRole,
+                            'source' => 'user_input',
+                            'verification_status' => 'unverified',
+                        ]);
+                        $isRoleClassified = true;
+                    }
+                }
+
+                if (
+                    $currentSpouse === null
+                    && $hasSpouseData
+                    && ! $isRoleClassified
+                ) {
+                    throw ValidationException::withMessages([
+                        'member_role' => 'member_role wajib dikirim saat melengkapi pasangan pada marriage legacy.',
+                    ]);
+                }
+
+                if ($hasSpouseData) {
+                    if ($currentSpouse) {
+                        if ($currentSpouse->is_family_member) {
+                            throw ValidationException::withMessages([
+                                'spouse' => 'Profil pasangan anggota inti harus diperbarui melalui endpoint anggota keluarga.',
+                            ]);
+                        }
+                        if ($spouseData === []) {
+                            throw ValidationException::withMessages(['spouse' => 'Isi minimal satu data pasangan.']);
+                        }
+
+                        if (array_key_exists('gender', $spouseData)) {
+                            $proposedGender = $spouseData['gender'] === null
+                                ? null
+                                : PersonGender::from($spouseData['gender']);
+                            try {
+                                $this->roles->assertGenderCompatibleWithClassifiedMarriages(
+                                    $currentSpouse,
+                                    $proposedGender
+                                );
+                            } catch (DomainException $exception) {
+                                throw ValidationException::withMessages([
+                                    'spouse.gender' => $exception->getMessage(),
+                                ]);
+                            }
+                        }
+
+                        $currentSpouse->update(array_merge($spouseData, [
+                            'source' => 'user_input',
+                            'verification_status' => 'unverified',
+                        ]));
+
+                        if ($isRoleClassified) {
+                            $this->roles->assertClassification(
+                                $member,
+                                $currentSpouse,
+                                $marriage->member_role,
+                                $marriage->spouse_role,
+                                $marriage
+                            );
+                        }
+                    } else {
+                        if (empty($spouseData['full_name'])) {
+                            throw ValidationException::withMessages([
+                                'spouse.full_name' => 'Nama pasangan wajib diisi untuk melengkapi pasangan yang belum diketahui.',
+                            ]);
+                        }
+
+                        $spouseFamilyTreeId = $idService->spouseId($member, (int) $marriage->marriage_order);
+                        if (strlen($spouseFamilyTreeId) > 255) {
+                            throw ValidationException::withMessages([
+                                'spouse' => 'Family tree ID pasangan yang dihasilkan melebihi batas penyimpanan.',
+                            ]);
+                        }
+                        $spouse = User::create([
+                            'family_tree_id' => $spouseFamilyTreeId,
+                            'level' => $member->level,
+                            'is_family_member' => false,
+                            'full_name' => $spouseData['full_name'],
+                            'gender' => $spouseData['gender'] ?? null,
+                            'address' => $spouseData['address'] ?? null,
+                            'birth_year' => $spouseData['birth_year'] ?? null,
+                            'source' => 'user_input',
+                            'verification_status' => 'unverified',
+                        ]);
+                        $marriage->update([
+                            'spouse_id' => $spouse->user_id,
+                            'source' => 'user_input',
+                            'verification_status' => 'unverified',
+                        ]);
+
+                        try {
+                            $this->roles->assertGenderMatchesRole(
+                                $spouse,
+                                $marriage->spouse_role
+                            );
+                        } catch (DomainException $exception) {
+                            throw ValidationException::withMessages([
+                                'spouse.gender' => $exception->getMessage(),
+                            ]);
+                        }
+
+                        $this->roles->assertClassification(
+                            $member,
+                            $spouse,
+                            $marriage->member_role,
+                            $marriage->spouse_role,
+                            $marriage
+                        );
+                    }
+                }
+
+                return $marriage->fresh(['member', 'spouse', 'childRelations.child']);
+            }, 3);
+        } catch (DomainException $exception) {
+            $this->throwRoleValidation($exception);
+        } catch (QueryException $exception) {
+            $this->throwIdentifierConflict($exception, 'Pasangan gagal dilengkapi karena ID yang dihasilkan sudah digunakan.');
+        }
 
         return response()->json([
             'message' => 'Data pernikahan berhasil diperbarui',
@@ -276,14 +408,30 @@ class MarriageController extends Controller
     {
         $authorizationMarriage = Marriage::with('member')->findOrFail($id);
         $this->familyAccess->authorize($request->user(), $authorizationMarriage->member);
+        $familyRootId = $this->familyAccess->rootId($authorizationMarriage->member);
+        if ($familyRootId === null) {
+            throw ValidationException::withMessages([
+                'marriage' => 'Root keluarga pernikahan tidak dapat ditentukan dari relasi eksplisit.',
+            ]);
+        }
 
-        $result = DB::transaction(function () use ($id, $repair) {
+        $result = DB::transaction(function () use ($id, $repair, $familyRootId) {
+            $snapshot = Marriage::query()->findOrFail($id);
+            $memberId = (int) $snapshot->member_id;
+            $familyRoot = User::query()->lockForUpdate()->findOrFail($familyRootId);
+            if ($familyRootId !== $memberId) {
+                User::query()->lockForUpdate()->findOrFail($memberId);
+            }
             $marriage = Marriage::query()->lockForUpdate()->findOrFail($id);
+            if ((int) $marriage->member_id !== $memberId) {
+                throw ValidationException::withMessages([
+                    'marriage' => 'Pernikahan berubah saat diproses. Muat ulang data lalu coba kembali.',
+                ]);
+            }
             if (ParentChildRelation::where('marriage_id', $marriage->marriage_id)->exists()) {
                 return ['deleted' => false];
             }
 
-            $memberId = (int) $marriage->member_id;
             $spouse = $marriage->spouse_id === null
                 ? null
                 : User::query()->lockForUpdate()->find($marriage->spouse_id);
@@ -296,7 +444,7 @@ class MarriageController extends Controller
             }
 
             $this->compactMarriageOrders($memberId);
-            $report = $repair->apply();
+            $report = $repair->applyForRoot($familyRootId);
             if ($report['errors'] !== []) {
                 throw ValidationException::withMessages([
                     'family_tree' => 'Penghapusan dibatalkan karena graph tidak dapat dinormalisasi: '.implode(' ', $report['errors']),
@@ -304,7 +452,7 @@ class MarriageController extends Controller
             }
 
             return ['deleted' => true, 'avatar' => $avatar];
-        });
+        }, 3);
 
         if (! $result['deleted']) {
             return response()->json(['message' => 'Pernikahan masih memiliki data anak'], 409);
@@ -315,59 +463,6 @@ class MarriageController extends Controller
         }
 
         return response()->json(['message' => 'Pernikahan berhasil dihapus']);
-    }
-
-    private function assertEligibleSpouse(User $member, User $spouse, ?int $ignoreMarriageId = null): void
-    {
-        if ($spouse->is_family_member || $spouse->legacy_family_tree_id !== null) {
-            throw ValidationException::withMessages([
-                'spouse_id' => 'Hanya record pasangan eksternal tanpa NIT yang dapat ditautkan.',
-            ]);
-        }
-        if ($member->user_id === $spouse->user_id) {
-            throw ValidationException::withMessages(['spouse_id' => 'Anggota tidak dapat menikah dengan dirinya sendiri.']);
-        }
-        if ($this->areSiblings($member->user_id, $spouse->user_id)) {
-            throw ValidationException::withMessages(['spouse_id' => 'Saudara kandung tidak dapat dicatat sebagai pasangan.']);
-        }
-        if ($this->areAncestorAndDescendant($member->user_id, $spouse->user_id)) {
-            throw ValidationException::withMessages([
-                'spouse_id' => 'Relasi leluhur dan keturunan tidak dapat dicatat sebagai pasangan.',
-            ]);
-        }
-
-        $hasCoreStructure = Marriage::where('member_id', $spouse->user_id)->exists()
-            || ParentChildRelation::where('parent_id', $spouse->user_id)->exists()
-            || ParentChildRelation::where('child_id', $spouse->user_id)->exists();
-        if ($hasCoreStructure) {
-            throw ValidationException::withMessages([
-                'spouse_id' => 'Record pasangan sudah mempunyai relasi struktur keluarga lain.',
-            ]);
-        }
-
-        $duplicate = Marriage::query()
-            ->when($ignoreMarriageId !== null, fn ($query) => $query->whereKeyNot($ignoreMarriageId))
-            ->where(function ($query) use ($member, $spouse) {
-                $query->where(function ($query) use ($member, $spouse) {
-                    $query->where('member_id', $member->user_id)->where('spouse_id', $spouse->user_id);
-                })->orWhere(function ($query) use ($member, $spouse) {
-                    $query->where('member_id', $spouse->user_id)->where('spouse_id', $member->user_id);
-                });
-            })
-            ->exists();
-        if ($duplicate) {
-            throw ValidationException::withMessages(['spouse_id' => 'Pernikahan tersebut sudah tercatat.']);
-        }
-
-        $alreadyUsed = Marriage::query()
-            ->where('spouse_id', $spouse->user_id)
-            ->when($ignoreMarriageId !== null, fn ($query) => $query->whereKeyNot($ignoreMarriageId))
-            ->exists();
-        if ($alreadyUsed) {
-            throw ValidationException::withMessages([
-                'spouse_id' => 'Data spouse tersebut sudah dipakai oleh pernikahan lain.',
-            ]);
-        }
     }
 
     private function compactMarriageOrders(int $memberId): void
@@ -395,24 +490,55 @@ class MarriageController extends Controller
             || ParentChildRelation::where('child_id', $person->user_id)->exists();
     }
 
-    private function marriageResponse(Marriage $marriage): array
+    private function throwIdentifierConflict(QueryException $exception, string $message): never
+    {
+        if (! in_array((string) $exception->getCode(), ['23000', '23505'], true)) {
+            throw $exception;
+        }
+
+        throw ValidationException::withMessages(['marriage' => $message]);
+    }
+
+    private function throwRoleValidation(DomainException $exception): never
+    {
+        throw ValidationException::withMessages([
+            'member_role' => $exception->getMessage(),
+        ]);
+    }
+
+    private function marriageResponse(Marriage $marriage, ?User $perspective = null): array
     {
         $marriage->loadMissing(['member', 'spouse', 'childRelations.child']);
+        $perspective ??= $marriage->member;
+
+        if (! $marriage->hasParticipant($perspective)) {
+            throw new \InvalidArgumentException('Marriage perspective must be one of its participants.');
+        }
+
+        $isCanonicalPerspective = (int) $marriage->member_id === (int) $perspective->getKey();
+        $member = $isCanonicalPerspective ? $marriage->member : $marriage->spouse;
+        $spouse = $isCanonicalPerspective ? $marriage->spouse : $marriage->member;
+        $roleFields = $this->marriageRoleFields(
+            $marriage,
+            $isCanonicalPerspective,
+            (int) $perspective->getKey(),
+            $spouse instanceof User ? (int) $spouse->getKey() : null
+        );
 
         return [
             'marriage_id' => $marriage->marriage_id,
-            'member_id' => $marriage->member_id,
+            'member_id' => (int) $perspective->getKey(),
             'marriage_order' => $marriage->marriage_order,
-            'member' => $this->people->present($marriage->member),
-            'spouse' => $this->people->presentNullable($marriage->spouse),
+            'member_role' => $roleFields['member_role'],
+            'spouse_role' => $roleFields['spouse_role'],
+            'is_role_classified' => $roleFields['is_role_classified'],
+            'family_head_position' => $roleFields['family_head_position'],
+            'family_head_user_id' => $roleFields['family_head_user_id'],
+            'member' => $this->people->present($member),
+            'spouse' => $this->people->presentNullable($spouse),
             'children' => $marriage->childRelations
-                ->map(fn (ParentChildRelation $relation) => array_merge(
-                    $this->people->present($relation->child),
-                    [
-                        'relation_id' => $relation->id,
-                        'child_order' => $relation->child_order,
-                    ]
-                ))
+                ->map(fn (ParentChildRelation $relation) => $this->people
+                    ->presentFlattenedChildRelation($relation))
                 ->all(),
             'source' => $marriage->source,
             'source_page' => $marriage->source_page,
@@ -420,37 +546,81 @@ class MarriageController extends Controller
         ];
     }
 
-    private function areSiblings(int $firstUserId, int $secondUserId): bool
-    {
-        $firstParent = ParentChildRelation::where('child_id', $firstUserId)->value('parent_id');
-        $secondParent = ParentChildRelation::where('child_id', $secondUserId)->value('parent_id');
-
-        return $firstParent !== null && (int) $firstParent === (int) $secondParent;
-    }
-
-    private function areAncestorAndDescendant(int $firstUserId, int $secondUserId): bool
-    {
-        return $this->isAncestorOf($firstUserId, $secondUserId)
-            || $this->isAncestorOf($secondUserId, $firstUserId);
-    }
-
-    private function isAncestorOf(int $ancestorId, int $descendantId): bool
-    {
-        $visited = [];
-        $current = $descendantId;
-
-        while (! isset($visited[$current])) {
-            $visited[$current] = true;
-            $parentId = ParentChildRelation::where('child_id', $current)->value('parent_id');
-            if ($parentId === null) {
-                return false;
-            }
-            if ((int) $parentId === $ancestorId) {
-                return true;
-            }
-            $current = (int) $parentId;
+    /**
+     * Role labels are returned from the requested person's perspective, while
+     * member_id in storage remains the canonical lineage owner.
+     *
+     * @return array{
+     *   member_role: ?string,
+     *   spouse_role: ?string,
+     *   is_role_classified: bool,
+     *   family_head_position: ?string,
+     *   family_head_user_id: ?int
+     * }
+     */
+    private function marriageRoleFields(
+        Marriage $marriage,
+        bool $isCanonicalPerspective,
+        int $memberId,
+        ?int $spouseId
+    ): array {
+        if (! $marriage->hasComplementaryRoles()) {
+            return [
+                'member_role' => null,
+                'spouse_role' => null,
+                'is_role_classified' => false,
+                'family_head_position' => null,
+                'family_head_user_id' => null,
+            ];
         }
 
-        return false;
+        $memberRole = $isCanonicalPerspective
+            ? $marriage->member_role
+            : $marriage->spouse_role;
+        $spouseRole = $isCanonicalPerspective
+            ? $marriage->spouse_role
+            : $marriage->member_role;
+        $familyHeadPosition = $memberRole === MarriageRole::HUSBAND
+            ? 'member'
+            : 'spouse';
+
+        return [
+            'member_role' => $memberRole?->value,
+            'spouse_role' => $spouseRole?->value,
+            'is_role_classified' => true,
+            'family_head_position' => $familyHeadPosition,
+            'family_head_user_id' => $familyHeadPosition === 'member'
+                ? $memberId
+                : ($spouseId === null ? null : (int) $spouseId),
+        ];
+    }
+
+    private function resolveReadPerspective(User $actor, Marriage $marriage): User
+    {
+        $actorId = (int) $actor->getKey();
+
+        if ((int) $marriage->member_id === $actorId) {
+            return $marriage->member;
+        }
+
+        if ($marriage->spouse_id !== null && (int) $marriage->spouse_id === $actorId) {
+            return $marriage->spouse;
+        }
+
+        if ($this->familyAccess->canManage($actor, $marriage->member)) {
+            return $marriage->member;
+        }
+
+        if (
+            $marriage->spouse instanceof User
+            && $marriage->spouse->is_family_member
+            && $this->familyAccess->canManage($actor, $marriage->spouse)
+        ) {
+            return $marriage->spouse;
+        }
+
+        $this->familyAccess->authorize($actor, $marriage->member);
+
+        return $marriage->member;
     }
 }

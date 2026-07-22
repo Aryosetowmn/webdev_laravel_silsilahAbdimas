@@ -181,6 +181,7 @@ class FamilyAvatarApiTest extends TestCase
             ->assertJsonValidationErrors('avatar');
 
         $this->postJson('/api/family-members/'.$parent->user_id.'/marriages', [
+            'member_role' => 'husband',
             'spouse' => [
                 'full_name' => 'PASANGAN BARU AVATAR DILARANG',
                 'avatar' => null,

@@ -2,7 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Enums\MarriageRole;
+use App\Enums\PersonGender;
+use App\Services\FamilyTreeRepairService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\BuildsFamilyTreeFixtures;
 use Tests\TestCase;
 
@@ -40,8 +44,20 @@ class FamilyTreeRepairCommandTest extends TestCase
             'level' => 99,
             'full_name' => 'ANAK URUTAN TIGA',
         ]);
-        $laterRelation = $this->createParentChildRelationFixture($root, $laterChild, $marriage, 5);
-        $earlierRelation = $this->createParentChildRelationFixture($root, $earlierChild, $marriage, 3);
+        $laterRelation = $this->createParentChildRelationFixture(
+            $root,
+            $laterChild,
+            $marriage,
+            5,
+            lineageOrder: 2
+        );
+        $earlierRelation = $this->createParentChildRelationFixture(
+            $root,
+            $earlierChild,
+            $marriage,
+            3,
+            lineageOrder: 1
+        );
 
         $this->artisan('family-tree:repair')
             ->expectsOutputToContain('Dry-run completed')
@@ -73,7 +89,7 @@ class FamilyTreeRepairCommandTest extends TestCase
         ]);
         $this->assertDatabaseHas('users', [
             'user_id' => $earlierChild->user_id,
-            'family_tree_id' => '1.1',
+            'family_tree_id' => '1.1.1',
             'level' => 2,
             'parent_id' => $root->user_id,
             'parent_marriage_id' => $marriage->marriage_id,
@@ -81,7 +97,7 @@ class FamilyTreeRepairCommandTest extends TestCase
         ]);
         $this->assertDatabaseHas('users', [
             'user_id' => $laterChild->user_id,
-            'family_tree_id' => '1.2',
+            'family_tree_id' => '1.1.2',
             'level' => 2,
             'parent_id' => $root->user_id,
             'parent_marriage_id' => $marriage->marriage_id,
@@ -159,7 +175,7 @@ class FamilyTreeRepairCommandTest extends TestCase
 
         $this->assertDatabaseHas('users', [
             'user_id' => $secondCousin->user_id,
-            'family_tree_id' => '1.2.1.1',
+            'family_tree_id' => '1.1.2.1.1',
             'level' => 3,
         ]);
 
@@ -168,7 +184,7 @@ class FamilyTreeRepairCommandTest extends TestCase
         $this->getJson('/api/family-tree')
             ->assertOk()
             ->assertJsonPath('data.marriages.0.spouse.user_id', $secondCousin->user_id)
-            ->assertJsonPath('data.marriages.0.spouse.family_tree_id', '1.1.1.1.0.1')
+            ->assertJsonPath('data.marriages.0.spouse.family_tree_id', '1.1.2.1.1')
             ->assertJsonPath('data.marriages.0.spouse.level', 3);
     }
 
@@ -228,5 +244,165 @@ class FamilyTreeRepairCommandTest extends TestCase
         $this->artisan('family-tree:repair', ['--apply' => true, '--force' => true])
             ->expectsOutputToContain('member and spouse are siblings')
             ->assertFailed();
+    }
+
+    public function test_repair_reports_nit_lineage_mismatch_without_mutating_nit(): void
+    {
+        $parent = $this->createPersonFixture([
+            'family_tree_id' => '1',
+            'legacy_family_tree_id' => '1',
+        ]);
+        $marriage = $this->createMarriageFixture(
+            $parent,
+            $this->createPersonFixture([
+                'family_tree_id' => '1.0.1',
+                'legacy_family_tree_id' => null,
+                'is_family_member' => false,
+            ]),
+            1
+        );
+        $child = $this->createPersonFixture([
+            'family_tree_id' => 'stale-child-id',
+            'legacy_family_tree_id' => '1.1',
+            'level' => 2,
+        ]);
+        $relation = $this->createParentChildRelationFixture(
+            $parent,
+            $child,
+            $marriage,
+            1,
+            lineageOrder: 2
+        );
+
+        $report = app(FamilyTreeRepairService::class)->analyze();
+
+        $this->assertContains(
+            "NIT-lineage mismatch in relation {$relation->id}: NIT implies 1, relation stores 2.",
+            $report['errors']
+        );
+        $this->assertSame('1.1', $child->fresh()->legacy_family_tree_id);
+        $this->assertSame('stale-child-id', $child->fresh()->family_tree_id);
+    }
+
+    public function test_repair_reports_legacy_unclassified_marriage_without_guessing_roles(): void
+    {
+        $member = $this->createPersonFixture([
+            'family_tree_id' => '1',
+            'legacy_family_tree_id' => '1',
+            'gender' => null,
+        ]);
+        $spouse = $this->createPersonFixture([
+            'family_tree_id' => '1.0.1',
+            'legacy_family_tree_id' => null,
+            'is_family_member' => false,
+            'gender' => null,
+        ]);
+        $marriage = $this->createMarriageFixture($member, $spouse, 1);
+
+        $report = app(FamilyTreeRepairService::class)->analyze();
+
+        $this->assertSame([], $report['errors']);
+        $this->assertSame(1, $report['stats']['unclassified_marriages']);
+        $this->assertTrue(
+            collect($report['marriage_issues'])->contains(fn (array $issue) => $issue['marriage_id'] === $marriage->marriage_id
+                && $issue['code'] === 'unclassified_marriage'
+                && $issue['member_role'] === null
+                && $issue['spouse_role'] === null
+                && $issue['family_head_position'] === null
+            )
+        );
+    }
+
+    public function test_repair_detects_a_wife_in_multiple_marriages_across_both_positions(): void
+    {
+        $wife = $this->createPersonFixture([
+            'family_tree_id' => '1',
+            'legacy_family_tree_id' => '1',
+            'gender' => PersonGender::FEMALE->value,
+        ]);
+        $firstHusband = $this->createPersonFixture([
+            'family_tree_id' => '1.0.1',
+            'legacy_family_tree_id' => null,
+            'is_family_member' => false,
+            'gender' => PersonGender::MALE->value,
+        ]);
+        $secondHusband = $this->createPersonFixture([
+            'family_tree_id' => '2',
+            'legacy_family_tree_id' => null,
+            'is_family_member' => false,
+            'gender' => PersonGender::MALE->value,
+        ]);
+
+        $firstMarriage = $this->createMarriageFixture($wife, $firstHusband, 1);
+        $firstMarriage->forceFill([
+            'member_role' => MarriageRole::WIFE->value,
+            'spouse_role' => MarriageRole::HUSBAND->value,
+            'verification_status' => 'verified',
+        ])->save();
+        $secondMarriage = $this->createMarriageFixture($secondHusband, $wife, 1);
+        $secondMarriage->forceFill([
+            'member_role' => MarriageRole::HUSBAND->value,
+            'spouse_role' => MarriageRole::WIFE->value,
+            'verification_status' => 'verified',
+        ])->save();
+
+        $report = app(FamilyTreeRepairService::class)->analyze();
+
+        $this->assertContains(
+            sprintf(
+                'Invalid wife role for user %d: classified in multiple marriages (%s).',
+                $wife->user_id,
+                implode(', ', [$firstMarriage->marriage_id, $secondMarriage->marriage_id])
+            ),
+            $report['errors']
+        );
+        $this->assertCount(
+            2,
+            collect($report['marriage_issues'])
+                ->where('code', 'wife_multiple_husbands')
+        );
+    }
+
+    public function test_repair_reports_invalid_gender_and_gender_role_mismatch_with_curation_context(): void
+    {
+        $member = $this->createPersonFixture([
+            'family_tree_id' => '1',
+            'legacy_family_tree_id' => '1',
+            'gender' => PersonGender::MALE->value,
+        ]);
+        $spouse = $this->createPersonFixture([
+            'family_tree_id' => '1.0.1',
+            'legacy_family_tree_id' => null,
+            'is_family_member' => false,
+            'gender' => null,
+        ]);
+        $marriage = $this->createMarriageFixture($member, $spouse, 1);
+        $marriage->forceFill([
+            'member_role' => MarriageRole::WIFE->value,
+            'spouse_role' => MarriageRole::HUSBAND->value,
+        ])->save();
+        DB::table('users')->where('user_id', $spouse->user_id)->update([
+            'gender' => 'unsupported',
+        ]);
+
+        $report = app(FamilyTreeRepairService::class)->analyze();
+
+        $this->assertContains(
+            "Invalid gender for user {$spouse->user_id}: unsupported.",
+            $report['errors']
+        );
+        $this->assertContains(
+            "Gender-role mismatch for marriage {$marriage->marriage_id} member {$member->user_id}.",
+            $report['errors']
+        );
+        $issues = collect($report['marriage_issues']);
+        $this->assertTrue($issues->contains(fn (array $issue) => $issue['marriage_id'] === $marriage->marriage_id
+            && $issue['code'] === 'invalid_spouse_gender'
+            && $issue['spouse_gender'] === 'unsupported'
+        ));
+        $this->assertTrue($issues->contains(fn (array $issue) => $issue['marriage_id'] === $marriage->marriage_id
+            && $issue['code'] === 'member_gender_role_mismatch'
+            && $issue['family_head_user_id'] === $spouse->user_id
+        ));
     }
 }

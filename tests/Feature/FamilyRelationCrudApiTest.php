@@ -25,12 +25,12 @@ class FamilyRelationCrudApiTest extends TestCase
             1
         );
         $parent = $this->createPersonFixture([
-            'family_tree_id' => '1.1',
+            'family_tree_id' => '1.1.1',
             'legacy_family_tree_id' => 'NIT-1.1',
             'level' => 2,
             'full_name' => 'PARENT DUA PERNIKAHAN',
         ]);
-        $this->createParentChildRelationFixture($root, $parent, $rootMarriage, 1);
+        $this->createParentChildRelationFixture($root, $parent, $rootMarriage, 1, lineageOrder: 1);
         $firstMarriage = $this->createMarriageFixture(
             $parent,
             $this->externalSpouse('PASANGAN PERTAMA'),
@@ -45,9 +45,27 @@ class FamilyRelationCrudApiTest extends TestCase
         $movedChild = $this->child('ID-LAMA-A', 'ANAK YANG DIPINDAHKAN');
         $remainingChild = $this->child('ID-LAMA-B', 'ANAK YANG TETAP');
         $targetChild = $this->child('ID-LAMA-C', 'ANAK DI PERNIKAHAN KEDUA');
-        $movedRelation = $this->createParentChildRelationFixture($parent, $movedChild, $firstMarriage, 1);
-        $this->createParentChildRelationFixture($parent, $remainingChild, $firstMarriage, 2);
-        $this->createParentChildRelationFixture($parent, $targetChild, $secondMarriage, 1);
+        $movedRelation = $this->createParentChildRelationFixture(
+            $parent,
+            $movedChild,
+            $firstMarriage,
+            1,
+            lineageOrder: 1
+        );
+        $this->createParentChildRelationFixture(
+            $parent,
+            $remainingChild,
+            $firstMarriage,
+            2,
+            lineageOrder: 2
+        );
+        $this->createParentChildRelationFixture(
+            $parent,
+            $targetChild,
+            $secondMarriage,
+            1,
+            lineageOrder: 3
+        );
         $this->authenticateAs($parent);
 
         $this->getJson('/api/parent-child-relations/'.$movedRelation->id)
@@ -62,7 +80,7 @@ class FamilyRelationCrudApiTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.marriage_id', $secondMarriage->marriage_id)
             ->assertJsonPath('data.child_order', 2)
-            ->assertJsonPath('data.child.family_tree_id', '1.1.2.2')
+            ->assertJsonPath('data.child.family_tree_id', '1.1.1.2.2')
             ->assertJsonPath('data.child.level', 3)
             ->assertJsonPath('data.child.verification_status', 'unverified');
 
@@ -74,19 +92,19 @@ class FamilyRelationCrudApiTest extends TestCase
         ]);
         $this->assertDatabaseHas('users', [
             'user_id' => $remainingChild->user_id,
-            'family_tree_id' => '1.1.1.1',
+            'family_tree_id' => '1.1.1.1.1',
             'parent_marriage_id' => $firstMarriage->marriage_id,
             'child_order' => 1,
         ]);
         $this->assertDatabaseHas('users', [
             'user_id' => $targetChild->user_id,
-            'family_tree_id' => '1.1.2.1',
+            'family_tree_id' => '1.1.1.2.1',
             'parent_marriage_id' => $secondMarriage->marriage_id,
             'child_order' => 1,
         ]);
         $this->assertDatabaseHas('users', [
             'user_id' => $movedChild->user_id,
-            'family_tree_id' => '1.1.2.2',
+            'family_tree_id' => '1.1.1.2.2',
             'parent_marriage_id' => $secondMarriage->marriage_id,
             'child_order' => 2,
         ]);
@@ -147,7 +165,7 @@ class FamilyRelationCrudApiTest extends TestCase
     {
         return $this->createPersonFixture([
             'family_tree_id' => $familyTreeId,
-            'legacy_family_tree_id' => null,
+            'legacy_family_tree_id' => 'NIT-'.$familyTreeId,
             'level' => 3,
             'full_name' => $name,
         ]);

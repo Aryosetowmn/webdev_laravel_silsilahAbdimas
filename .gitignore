@@ -26,7 +26,8 @@ service-account*.json
 id_rsa
 id_ed25519
 
-# Family data, database dumps, imports, exports, and source documents
+# Family data, including private-data/data-keseluruhan.json, database dumps,
+# imports, exports, and source documents
 /database/exports/
 /database/backups/
 /storage/app/backups/

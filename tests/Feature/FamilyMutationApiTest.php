@@ -11,7 +11,7 @@ class FamilyMutationApiTest extends TestCase
     use BuildsFamilyTreeFixtures;
     use RefreshDatabase;
 
-    public function test_add_child_requires_explicit_marriage_when_parent_has_multiple_marriages(): void
+    public function test_biological_child_requires_an_explicit_marriage(): void
     {
         $parent = $this->createPersonFixture([
             'family_tree_id' => '1.1',
@@ -23,37 +23,41 @@ class FamilyMutationApiTest extends TestCase
         $this->authenticateAs($parent);
 
         $this->postJson('/api/family-members/'.$parent->user_id.'/children', [
-            'nit' => 'NIT-CHILD-WITHOUT-MARRIAGE',
+            'relationship_type' => 'biological',
             'full_name' => 'Anak Tanpa Konteks Pernikahan',
         ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('marriage_id');
 
         $this->assertDatabaseMissing('users', [
-            'legacy_family_tree_id' => 'NIT-CHILD-WITHOUT-MARRIAGE',
+            'full_name' => 'Anak Tanpa Konteks Pernikahan',
         ]);
     }
 
     public function test_add_child_persists_explicit_relation_and_backend_generated_structure(): void
     {
         $parent = $this->createPersonFixture([
-            'family_tree_id' => '1.1',
-            'legacy_family_tree_id' => 'NIT-PARENT-1.1',
+            'family_tree_id' => '1.1.1',
+            'legacy_family_tree_id' => '1.1',
             'level' => 2,
         ]);
         $marriage = $this->createMarriageFixture($parent, $this->externalSpouse('Pasangan Parent'), 1);
         $this->authenticateAs($parent);
 
         $response = $this->postJson('/api/family-members/'.$parent->user_id.'/children', [
+            'relationship_type' => 'biological',
             'marriage_id' => $marriage->marriage_id,
-            'nit' => 'NIT-CHILD-001',
             'full_name' => 'Fixture Grandchild',
             'address' => 'Alamat Fixture Mutation',
             'birth_year' => '1907',
         ])
             ->assertCreated()
-            ->assertJsonPath('data.family_tree_id', '1.1.1.1')
-            ->assertJsonPath('data.nit', 'NIT-CHILD-001')
+            ->assertJsonPath('data.family_tree_id', '1.1.1.1.1')
+            ->assertJsonPath('data.nit', '1.1.1')
+            ->assertJsonPath('data.relationship_type', 'biological')
+            ->assertJsonPath('data.lineage_order', 1)
+            ->assertJsonPath('data.child_order', 1)
+            ->assertJsonPath('data.marriage_id', $marriage->marriage_id)
             ->assertJsonPath('data.level', 3);
 
         $childId = (int) $response->json('data.user_id');
@@ -61,12 +65,14 @@ class FamilyMutationApiTest extends TestCase
             'parent_id' => $parent->user_id,
             'child_id' => $childId,
             'marriage_id' => $marriage->marriage_id,
+            'relationship_type' => 'biological',
+            'lineage_order' => 1,
             'child_order' => 1,
         ]);
         $this->assertDatabaseHas('users', [
             'user_id' => $childId,
-            'family_tree_id' => '1.1.1.1',
-            'legacy_family_tree_id' => 'NIT-CHILD-001',
+            'family_tree_id' => '1.1.1.1.1',
+            'legacy_family_tree_id' => '1.1.1',
             'parent_id' => $parent->user_id,
             'parent_marriage_id' => $marriage->marriage_id,
             'child_order' => 1,
@@ -79,7 +85,7 @@ class FamilyMutationApiTest extends TestCase
     {
         $root = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => 'NIT-ROOT',
+            'legacy_family_tree_id' => '1',
             'level' => 1,
         ]);
         $this->createMarriageFixture($root, $this->externalSpouse('Pasangan Pertama'), 1);
@@ -87,20 +93,46 @@ class FamilyMutationApiTest extends TestCase
         $this->authenticateAs($root);
 
         $response = $this->postJson('/api/family-members/'.$root->user_id.'/children', [
+            'relationship_type' => 'biological',
             'marriage_id' => $secondMarriage->marriage_id,
-            'nit' => 'NIT-SECOND-MARRIAGE-CHILD',
             'full_name' => 'Anak Pertama Pernikahan Kedua',
         ])
             ->assertCreated()
             ->assertJsonPath('data.family_tree_id', '1.2.1')
+            ->assertJsonPath('data.nit', '1.1')
+            ->assertJsonPath('data.lineage_order', 1)
             ->assertJsonPath('data.level', 2);
 
         $this->assertDatabaseHas('parent_child_relations', [
             'parent_id' => $root->user_id,
             'child_id' => $response->json('data.user_id'),
             'marriage_id' => $secondMarriage->marriage_id,
+            'relationship_type' => 'biological',
+            'lineage_order' => 1,
             'child_order' => 1,
         ]);
+    }
+
+    public function test_create_child_rejects_client_generated_identifiers(): void
+    {
+        $parent = $this->createPersonFixture([
+            'family_tree_id' => '1',
+            'legacy_family_tree_id' => '1',
+        ]);
+        $marriage = $this->createMarriageFixture($parent, $this->externalSpouse('Pasangan'), 1);
+        $this->authenticateAs($parent);
+
+        $this->postJson('/api/family-members/'.$parent->user_id.'/children', [
+            'relationship_type' => 'biological',
+            'marriage_id' => $marriage->marriage_id,
+            'nit' => 'CLIENT-MUST-NOT-CREATE-THIS',
+            'family_tree_id' => 'CLIENT-ID',
+            'full_name' => 'Tidak Jadi Dibuat',
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['nit', 'family_tree_id']);
+
+        $this->assertDatabaseMissing('users', ['full_name' => 'Tidak Jadi Dibuat']);
     }
 
     public function test_nested_marriage_create_generates_order_and_external_spouse_id(): void
@@ -113,6 +145,7 @@ class FamilyMutationApiTest extends TestCase
         $this->authenticateAs($member);
 
         $response = $this->postJson('/api/family-members/'.$member->user_id.'/marriages', [
+            'member_role' => 'husband',
             'spouse' => [
                 'full_name' => 'Pasangan Eksternal',
             ],
@@ -132,7 +165,7 @@ class FamilyMutationApiTest extends TestCase
         ]);
     }
 
-    public function test_marriage_create_rejects_actor_id_in_body_and_core_member_as_spouse(): void
+    public function test_marriage_create_rejects_actor_id_and_any_client_supplied_spouse_id(): void
     {
         $member = $this->createPersonFixture([
             'family_tree_id' => '1',
@@ -142,9 +175,11 @@ class FamilyMutationApiTest extends TestCase
             'family_tree_id' => '2',
             'legacy_family_tree_id' => 'NIT-ROOT-TWO',
         ]);
+        $orphanExternalSpouse = $this->externalSpouse('Record eksternal tidak boleh diambil alih');
         $this->authenticateAs($member);
 
         $this->postJson('/api/family-members/'.$member->user_id.'/marriages', [
+            'member_role' => 'husband',
             'member_id' => $otherCoreMember->user_id,
             'spouse' => ['full_name' => 'Tidak Dibuat'],
         ])
@@ -152,7 +187,15 @@ class FamilyMutationApiTest extends TestCase
             ->assertJsonValidationErrors('member_id');
 
         $this->postJson('/api/family-members/'.$member->user_id.'/marriages', [
+            'member_role' => 'husband',
             'spouse_id' => $otherCoreMember->user_id,
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('spouse_id');
+
+        $this->postJson('/api/family-members/'.$member->user_id.'/marriages', [
+            'member_role' => 'husband',
+            'spouse_id' => $orphanExternalSpouse->user_id,
         ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('spouse_id');

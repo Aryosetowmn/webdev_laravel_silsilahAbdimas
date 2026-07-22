@@ -1,0 +1,109 @@
+{
+  "message": "Silsilah berdasarkan anggota yang sedang login",
+  "data": {
+    "user_id": 1,
+    "nit": "1",
+    "family_tree_id": "1",
+    "level": 1,
+    "full_name": "Roisah",
+    "gender": "female",
+    "address": null,
+    "birth_year": null,
+    "avatar": null,
+    "avatar_url": null,
+    "marriages": [
+      {
+        "marriage_id": 10,
+        "marriage_order": 1,
+        "member_role": "wife",
+        "spouse_role": "husband",
+        "is_role_classified": true,
+        "family_head_position": "spouse",
+        "family_head_user_id": 2,
+        "spouse": {
+          "user_id": 2,
+          "nit": null,
+          "family_tree_id": "1.0.1",
+          "level": 1,
+          "full_name": "K. Iskandar",
+          "gender": "male",
+          "address": null,
+          "birth_year": null,
+          "avatar": null,
+          "avatar_url": null
+        },
+        "children": [
+          {
+            "relation_id": 100,
+            "parent_id": 1,
+            "child_id": 3,
+            "marriage_id": 10,
+            "relationship_type": "biological",
+            "lineage_order": 1,
+            "child_order": 1,
+            "user_id": 3,
+            "nit": "1.1",
+            "family_tree_id": "1.1.1",
+            "level": 2,
+            "full_name": "Moh. Hardjo",
+            "gender": "male",
+            "address": null,
+            "birth_year": null,
+            "avatar": null,
+            "avatar_url": null,
+            "marriages": [],
+            "adopted_children": []
+          },
+          {
+            "relation_id": 101,
+            "parent_id": 1,
+            "child_id": 4,
+            "marriage_id": 10,
+            "relationship_type": "adopted",
+            "lineage_order": 3,
+            "child_order": 2,
+            "user_id": 4,
+            "nit": "1.3",
+            "family_tree_id": "1.1.2",
+            "level": 2,
+            "full_name": "Anak Adopsi Pasangan",
+            "gender": null,
+            "address": null,
+            "birth_year": null,
+            "avatar": null,
+            "avatar_url": null,
+            "marriages": [],
+            "adopted_children": []
+          }
+        ]
+      }
+    ],
+    "adopted_children": [
+      {
+        "relation_id": 102,
+        "parent_id": 1,
+        "child_id": 5,
+        "marriage_id": null,
+        "relationship_type": "adopted",
+        "lineage_order": 2,
+        "child_order": null,
+        "user_id": 5,
+        "nit": "1.2",
+        "family_tree_id": "1.a.2",
+        "level": 2,
+        "full_name": "Anak Adopsi Personal",
+        "gender": null,
+        "address": null,
+        "birth_year": null,
+        "avatar": null,
+        "avatar_url": null,
+        "marriages": [],
+        "adopted_children": []
+      }
+    ]
+  },
+  "meta": {
+    "authenticated_member_id": 1,
+    "subtree_root_id": 1
+  }
+}
