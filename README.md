@@ -91,13 +91,13 @@ Contoh response tree lengkap tersedia di
 
 ## Model domain
 
-| Tabel                    | Fungsi                                                              |
-| ------------------------ | ------------------------------------------------------------------- |
-| `users`                  | Profil anggota inti dan pasangan, termasuk `gender` nullable.       |
-| `family_nit_aliases`     | Jalur NIT sumber alternatif yang tetap menunjuk satu anggota inti kanonis. |
-| `marriages`              | Dua partisipan, urutan, serta peran husband/wife yang nullable untuk legacy. |
+| Tabel                    | Fungsi                                                                               |
+| ------------------------ | ------------------------------------------------------------------------------------ |
+| `users`                  | Profil anggota inti dan pasangan, termasuk `gender` nullable.                        |
+| `family_nit_aliases`     | Jalur NIT sumber alternatif yang tetap menunjuk satu anggota inti kanonis.           |
+| `marriages`              | Dua partisipan, urutan, serta peran husband/wife yang nullable untuk legacy.         |
 | `parent_child_relations` | Parent, child, tipe relasi, lineage parent-wide, marriage opsional, dan urutan anak. |
-| `personal_access_tokens` | Token Sanctum yang menunjuk pelaku melalui `tokenable_id`.          |
+| `personal_access_tokens` | Token Sanctum yang menunjuk pelaku melalui `tokenable_id`.                           |
 
 `marriages` dan `parent_child_relations` adalah sumber kebenaran struktur.
 `family_tree_id`, `level`, serta cache relasi pada `users` merupakan hasil
@@ -105,19 +105,19 @@ proyeksi backend untuk memudahkan frontend dan kompatibilitas database.
 
 Identifier yang tidak boleh tertukar:
 
-| Field                           | Arti                                                         |
-| ------------------------------- | ------------------------------------------------------------ |
-| `user_id`                       | Primary key internal dan nilai yang ditunjuk token Sanctum.  |
-| `nit` / `legacy_family_tree_id` | Credential sumber kanonis anggota inti; tidak dinormalisasi repair. |
-| `family_nit_aliases.nit`         | Credential sumber alternatif untuk orang yang sama; unik secara global. |
+| Field                           | Arti                                                                                                  |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `user_id`                       | Primary key internal dan nilai yang ditunjuk token Sanctum.                                           |
+| `nit` / `legacy_family_tree_id` | Credential sumber kanonis anggota inti; tidak dinormalisasi repair.                                   |
+| `family_nit_aliases.nit`        | Credential sumber alternatif untuk orang yang sama; unik secara global.                               |
 | `family_tree_id`                | ID struktural turunan untuk frontend; dapat berubah saat struktur dinormalisasi dan bukan credential. |
-| `marriage_id`                   | ID pernikahan eksplisit.                                     |
-| `relation_id`                   | ID relasi parent-child eksplisit.                            |
-| `relationship_type`             | Makna relasi: `biological` atau `adopted`.                   |
-| `lineage_order`                 | Urutan keturunan langsung yang unik untuk satu parent, lintas seluruh marriage dan adopsi personal. |
-| `child_order`                   | Urutan anak di dalam satu marriage; `null` untuk adopsi personal tanpa marriage. |
-| `gender`                        | Fakta person: `male`, `female`, atau `null` bila sumber belum memastikan. |
-| `member_role` / `spouse_role`   | Peran kedua sisi marriage; harus husband/wife yang saling melengkapi atau keduanya `null`. |
+| `marriage_id`                   | ID pernikahan eksplisit.                                                                              |
+| `relation_id`                   | ID relasi parent-child eksplisit.                                                                     |
+| `relationship_type`             | Makna relasi: `biological` atau `adopted`.                                                            |
+| `lineage_order`                 | Urutan keturunan langsung yang unik untuk satu parent, lintas seluruh marriage dan adopsi personal.   |
+| `child_order`                   | Urutan anak di dalam satu marriage; `null` untuk adopsi personal tanpa marriage.                      |
+| `gender`                        | Fakta person: `male`, `female`, atau `null` bila sumber belum memastikan.                             |
+| `member_role` / `spouse_role`   | Peran kedua sisi marriage; harus husband/wife yang saling melengkapi atau keduanya `null`.            |
 
 ### Gender, peran marriage, dan kepala keluarga
 
@@ -171,12 +171,12 @@ NIT dan `family_tree_id` sengaja dipisahkan:
 
 Format canonical `family_tree_id`:
 
-| Peran | Format |
-| --- | --- |
-| Root | ID root dari dataset berwenang, misalnya `1` |
-| Spouse pernikahan ke-`M` dari `P` | `P.0.M` |
-| Child dalam pernikahan ke-`M`, urutan ke-`C` | `P.M.C` |
-| Adopsi personal parent `P`, lineage ke-`L` | `P.a.L` |
+| Peran                                        | Format                                       |
+| -------------------------------------------- | -------------------------------------------- |
+| Root                                         | ID root dari dataset berwenang, misalnya `1` |
+| Spouse pernikahan ke-`M` dari `P`            | `P.0.M`                                      |
+| Child dalam pernikahan ke-`M`, urutan ke-`C` | `P.M.C`                                      |
+| Adopsi personal parent `P`, lineage ke-`L`   | `P.a.L`                                      |
 
 Tidak ada lagi shortcut khusus child pernikahan pertama. Contoh child pertama
 dari pernikahan pertama root `1` adalah `1.1.1`, bukan `1.1`. Level selalu
@@ -259,7 +259,7 @@ yang tersedia tetap eksplisit:
 | Mode        | Kegunaan                                                                                                       |
 | ----------- | -------------------------------------------------------------------------------------------------------------- |
 | `private`   | Default lokal; mengimpor dataset keluarga privat dari file yang diabaikan Git.                                 |
-| `synthetic` | Opt-in untuk demo/test nonpribadi; bukan data kerja utama proyek.                                               |
+| `synthetic` | Opt-in untuk demo/test nonpribadi; bukan data kerja utama proyek.                                              |
 | `none`      | Tidak memasukkan data apa pun; database tidak mempunyai akun login sampai data diimpor melalui jalur internal. |
 
 Walaupun `.env.example` memilih `private` untuk development, fallback internal
@@ -443,8 +443,8 @@ Laravel ikut dikembangkan.
 | `FAMILY_LOGIN_PASSWORD`                                                            | Shared password sementara; wajib untuk login.                                                            |
 | `SANCTUM_EXPIRATION`                                                               | Masa berlaku token dalam menit; default contoh lokal 1440.                                               |
 | `CORS_ALLOWED_ORIGINS`                                                             | Daftar origin frontend yang diizinkan, dipisahkan koma; gunakan origin HTTPS yang tepat saat deployment. |
-| `FAMILY_SEED_MODE`                                                                 | Default lokal `private`; `synthetic` hanya demo/test, `none` untuk schema-only.                           |
-| `FAMILY_PRIVATE_SEED_PATH`                                                         | Path payload privat ignored; default `private-data/data-keseluruhan.json`, akar NIT 1-6 hingga `x.y.z`. |
+| `FAMILY_SEED_MODE`                                                                 | Default lokal `private`; `synthetic` hanya demo/test, `none` untuk schema-only.                          |
+| `FAMILY_PRIVATE_SEED_PATH`                                                         | Path payload privat ignored; default `private-data/data-keseluruhan.json`, akar NIT 1-6 hingga `x.y.z`.  |
 | `FILESYSTEM_DISK`                                                                  | Disk default Laravel. Avatar tetap memakai disk `public` dari konfigurasi family tree.                   |
 | `FILESYSTEM_PUBLIC_URL`                                                            | Prefix URL publik untuk `avatar_url`.                                                                    |
 
@@ -497,27 +497,27 @@ Verifikasi langsung dengan:
 php artisan route:list --path=api --except-vendor
 ```
 
-| No. | Method   | Path                                       | Fungsi                                                      |
-| --: | -------- | ------------------------------------------ | ----------------------------------------------------------- |
-|   1 | `POST`   | `/api/users/login`                         | Login NIT dan menerbitkan token; satu-satunya route publik. |
-|   2 | `POST`   | `/api/users/logout`                        | Mencabut token request saat ini.                            |
-|   3 | `GET`    | `/api/profile`                             | Profil anggota pemilik token.                               |
-|   4 | `PATCH`  | `/api/profile`                             | Memperbarui data/foto anggota pemilik token.                |
-|   5 | `GET`    | `/api/family-tree`                         | Tree keturunan berakar pada anggota login.                  |
-|   6 | `GET`    | `/api/family/count`                        | Jumlah actor dan seluruh keturunannya.                      |
-|   7 | `GET`    | `/api/family-members`                      | List/search seluruh connected family actor.                 |
-|   8 | `GET`    | `/api/family-members/{id}`                 | Detail anggota dalam connected family actor.                |
-|   9 | `PATCH`  | `/api/family-members/{id}`                 | Koreksi fakta anggota dalam family yang sama.               |
-|  10 | `DELETE` | `/api/family-members/{id}`                 | Safe delete anggota selain actor.                           |
+| No. | Method   | Path                                       | Fungsi                                                                      |
+| --: | -------- | ------------------------------------------ | --------------------------------------------------------------------------- |
+|   1 | `POST`   | `/api/users/login`                         | Login NIT dan menerbitkan token; satu-satunya route publik.                 |
+|   2 | `POST`   | `/api/users/logout`                        | Mencabut token request saat ini.                                            |
+|   3 | `GET`    | `/api/profile`                             | Profil anggota pemilik token.                                               |
+|   4 | `PATCH`  | `/api/profile`                             | Memperbarui data/foto anggota pemilik token.                                |
+|   5 | `GET`    | `/api/family-tree`                         | Tree keturunan berakar pada anggota login.                                  |
+|   6 | `GET`    | `/api/family/count`                        | Jumlah actor dan seluruh keturunannya.                                      |
+|   7 | `GET`    | `/api/family-members`                      | List/search seluruh connected family actor.                                 |
+|   8 | `GET`    | `/api/family-members/{id}`                 | Detail anggota dalam connected family actor.                                |
+|   9 | `PATCH`  | `/api/family-members/{id}`                 | Koreksi fakta anggota dalam family yang sama.                               |
+|  10 | `DELETE` | `/api/family-members/{id}`                 | Safe delete anggota selain actor.                                           |
 |  11 | `POST`   | `/api/family-members/{parentId}/children`  | Menambah child biological atau adopted; marriage bergantung konteks relasi. |
-|  12 | `GET`    | `/api/family-members/{memberId}/marriages` | Daftar marriage dan anak milik member.                      |
-|  13 | `POST`   | `/api/family-members/{memberId}/marriages` | Membuat marriage; `member_role` wajib.                      |
-|  14 | `GET`    | `/api/marriages/{id}`                      | Detail marriage.                                            |
-|  15 | `PATCH`  | `/api/marriages/{id}`                      | Memperbarui spouse atau mengklasifikasi role legacy.        |
-|  16 | `DELETE` | `/api/marriages/{id}`                      | Menghapus marriage tanpa anak.                              |
-|  17 | `GET`    | `/api/parent-child-relations/{id}`         | Detail relasi anak dan marriage asal.                       |
-|  18 | `PATCH`  | `/api/parent-child-relations/{id}`         | Memindahkan anak ke marriage lain milik parent yang sama.   |
-|  19 | `GET`    | `/api/export-users`                        | Export `.xlsx` connected family actor.                      |
+|  12 | `GET`    | `/api/family-members/{memberId}/marriages` | Daftar marriage dan anak milik member.                                      |
+|  13 | `POST`   | `/api/family-members/{memberId}/marriages` | Membuat marriage; `member_role` wajib.                                      |
+|  14 | `GET`    | `/api/marriages/{id}`                      | Detail marriage.                                                            |
+|  15 | `PATCH`  | `/api/marriages/{id}`                      | Memperbarui spouse atau mengklasifikasi role legacy.                        |
+|  16 | `DELETE` | `/api/marriages/{id}`                      | Menghapus marriage tanpa anak.                                              |
+|  17 | `GET`    | `/api/parent-child-relations/{id}`         | Detail relasi anak dan marriage asal.                                       |
+|  18 | `PATCH`  | `/api/parent-child-relations/{id}`         | Memindahkan anak ke marriage lain milik parent yang sama.                   |
+|  19 | `GET`    | `/api/export-users`                        | Export `.xlsx` connected family actor.                                      |
 
 Tidak ada endpoint runtime untuk membuat root baru, endpoint tree berdasarkan
 ID/NIT, endpoint search terpisah, atau alias API lama. ID pada route CRUD hanya
@@ -576,20 +576,20 @@ Logout hanya mencabut token yang digunakan pada request tersebut.
 Import:
 
 ```text
-postman/Darel_Silsilah_API.postman_collection.json
+postman/Silsilah Bani KH Ibrohim Ghozali API - Credential Based.postman_collection.json
 ```
 
 Buat environment lokal dan jangan commit/export secret. Minimal sediakan:
 
-| Variabel                                                  | Nilai                                               |
-| --------------------------------------------------------- | --------------------------------------------------- |
-| `base_url`                                                | `http://127.0.0.1:8000/api`                         |
-| `login_password`                                          | Nilai lokal `FAMILY_LOGIN_PASSWORD`, bertipe secret |
-| `login_nit`                                               | NIT anggota inti dari payload privat lokal          |
-| `access_token`                                            | Kosong sebelum login, bertipe secret                |
-| `authenticated_member_id`, `family_member_id`             | Ditangkap script dari response login/list.          |
-| `source_marriage_id`, `target_marriage_id`, `relation_id` | Ditangkap workflow mutation dari response target.   |
-| `legacy_marriage_id`                                      | Isi manual hanya saat menguji klasifikasi role row legacy. |
+| Variabel                                                  | Nilai                                                          |
+| --------------------------------------------------------- | -------------------------------------------------------------- |
+| `base_url`                                                | `http://127.0.0.1:8000/api`                                    |
+| `login_password`                                          | Nilai lokal `FAMILY_LOGIN_PASSWORD`, bertipe secret            |
+| `login_nit`                                               | NIT anggota inti dari payload privat lokal                     |
+| `access_token`                                            | Kosong sebelum login, bertipe secret                           |
+| `authenticated_member_id`, `family_member_id`             | Ditangkap script dari response login/list.                     |
+| `source_marriage_id`, `target_marriage_id`, `relation_id` | Ditangkap workflow mutation dari response target.              |
+| `legacy_marriage_id`                                      | Isi manual hanya saat menguji klasifikasi role row legacy.     |
 | `manual_wife_marriage_id`                                 | Ditangkap dan dibersihkan oleh workflow role synthetic manual. |
 
 Jalankan login terlebih dahulu. Script collection menyimpan token ke environment
