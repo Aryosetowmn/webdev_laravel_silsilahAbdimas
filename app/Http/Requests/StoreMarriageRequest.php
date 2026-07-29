@@ -24,19 +24,37 @@ class StoreMarriageRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        if (! $this->has('member_role') || $this->input('member_role') === null) {
+            $memberId = (int) $this->route('memberId');
+            $member = User::find($memberId);
+            $gender = $member?->gender;
+
+            $role = match ($gender?->value ?? $gender) {
+                PersonGender::FEMALE->value, PersonGender::FEMALE => MarriageRole::WIFE->value,
+                default => MarriageRole::HUSBAND->value,
+            };
+
+            $this->merge([
+                'member_role' => $role,
+            ]);
+        }
+    }
+
     public function rules(): array
     {
         return [
-            'member_role' => ['required', new Enum(MarriageRole::class)],
+            'member_role' => ['nullable', new Enum(MarriageRole::class)],
             'spouse_role' => ['missing'],
             'spouse_unknown' => ['sometimes', 'boolean'],
-            'spouse' => ['nullable', 'array:full_name,gender,address,birth_year'],
+            'spouse' => ['nullable', 'array'],
             'spouse.full_name' => ['nullable', 'string', 'max:255'],
             'spouse.gender' => ['nullable', new Enum(PersonGender::class)],
             'spouse.address' => ['nullable', 'string', 'max:255'],
             'spouse.birth_year' => ['nullable', 'digits:4'],
-            'spouse.nit' => ['missing'],
-            'spouse.legacy_family_tree_id' => ['missing'],
+            'spouse.nit' => ['nullable', 'string'],
+            'spouse.legacy_family_tree_id' => ['nullable', 'string'],
             'spouse.family_tree_id' => ['missing'],
             'spouse.level' => ['missing'],
             'spouse.avatar' => ['missing'],

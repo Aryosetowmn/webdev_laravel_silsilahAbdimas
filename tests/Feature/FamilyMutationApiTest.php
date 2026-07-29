@@ -130,7 +130,7 @@ class FamilyMutationApiTest extends TestCase
             'full_name' => 'Tidak Jadi Dibuat',
         ])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['nit', 'family_tree_id']);
+            ->assertJsonValidationErrors(['family_tree_id']);
 
         $this->assertDatabaseMissing('users', ['full_name' => 'Tidak Jadi Dibuat']);
     }

@@ -405,4 +405,51 @@ class FamilyTreeRepairCommandTest extends TestCase
             && $issue['family_head_user_id'] === $spouse->user_id
         ));
     }
+
+    public function test_spouse_only_user_with_family_member_true_does_not_block_repair(): void
+    {
+        $root = $this->createPersonFixture([
+            'family_tree_id' => '1',
+            'legacy_family_tree_id' => '1',
+            'level' => 1,
+            'is_family_member' => true,
+        ]);
+        $spouse = $this->createPersonFixture([
+            'family_tree_id' => '1.0.1',
+            'legacy_family_tree_id' => '1.0.1',
+            'level' => 2,
+            'is_family_member' => true, // Flagged as family member but used only as a spouse
+        ]);
+        $marriage = $this->createMarriageFixture($root, $spouse, 1);
+        $marriage->forceFill(['verification_status' => 'verified'])->save();
+
+        $report = app(FamilyTreeRepairService::class)->applyForRoot($root->user_id);
+
+        $this->assertSame([], $report['errors']);
+        $this->assertContains("User {$spouse->user_id} is spouse-only but is_family_member is true.", $report['warnings']);
+    }
+
+    public function test_orphan_legacy_user_with_parent_id_does_not_block_root_repair(): void
+    {
+        $root = $this->createPersonFixture([
+            'family_tree_id' => '1',
+            'legacy_family_tree_id' => '1',
+            'level' => 1,
+            'is_family_member' => true,
+        ]);
+        $orphanUser = $this->createPersonFixture([
+            'family_tree_id' => '1.0.1',
+            'legacy_family_tree_id' => '1.0.1',
+            'parent_id' => $root->user_id, // Legacy parent_id set on user table
+            'level' => 2,
+            'is_family_member' => true, // Orphan user without parent_child_relations row
+        ]);
+        $marriage = $this->createMarriageFixture($root, $orphanUser, 1);
+        $marriage->forceFill(['verification_status' => 'verified'])->save();
+
+        $report = app(FamilyTreeRepairService::class)->applyForRoot($root->user_id);
+
+        $this->assertSame([], $report['errors']);
+        $this->assertContains("Orphan user {$orphanUser->user_id}: legacy parent_id has no explicit parent-child relation.", $report['warnings']);
+    }
 }

@@ -208,6 +208,34 @@ class FamilyCrudApiTest extends TestCase
         ]);
     }
 
+    public function test_delete_child_member_succeeds_and_normalizes_graph(): void
+    {
+        $root = $this->root('1', 'ROOT PARENT');
+        $marriage = $this->createMarriageFixture(
+            $root,
+            $this->externalSpouse('1.0.1', 'PASANGAN ROOT', 1),
+            1
+        );
+        $child = $this->createPersonFixture([
+            'family_tree_id' => '1.1.1',
+            'legacy_family_tree_id' => 'NIT-ANAK-DELETE',
+            'parent_id' => $root->user_id,
+            'parent_marriage_id' => $marriage->marriage_id,
+            'level' => 2,
+            'full_name' => 'ANAK UNTUK DIHAPUS',
+        ]);
+        $relation = $this->createParentChildRelationFixture($root, $child, $marriage, 1);
+
+        $this->authenticateAs($root);
+
+        $this->deleteJson('/api/family-members/'.$child->user_id.'?confirm=true')
+            ->assertOk()
+            ->assertJsonPath('message', 'Anggota keluarga berhasil dihapus');
+
+        $this->assertDatabaseMissing('users', ['user_id' => $child->user_id]);
+        $this->assertDatabaseMissing('parent_child_relations', ['id' => $relation->id]);
+    }
+
     public function test_marriage_list_and_show_use_the_canonical_resource_contract(): void
     {
         $member = $this->root('1', 'ROOT UNTUK DETAIL PERNIKAHAN');

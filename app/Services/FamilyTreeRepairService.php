@@ -429,11 +429,13 @@ class FamilyTreeRepairService
             }
 
             if ($user->parent_id !== null && ! isset($childOwners[$userId])) {
-                $errors[] = "Orphan user {$userId}: legacy parent_id has no explicit parent-child relation.";
+                $warnings[] = "Orphan user {$userId}: legacy parent_id has no explicit parent-child relation.";
             }
 
             if ((bool) $user->is_family_member) {
-                $memberIds[$userId] = true;
+                if ($alreadyStructuralMember || ! $checkOutsideScope) {
+                    $memberIds[$userId] = true;
+                }
 
                 if ($nit === '') {
                     $errors[] = "Core family member {$userId} has no NIT; repair will not invent or copy a credential.";

@@ -157,10 +157,10 @@ class MarriageRoleApiTest extends TestCase
         $this->authenticateAs($member);
 
         $this->postJson('/api/family-members/'.$member->user_id.'/marriages', [
-            'spouse' => ['full_name' => 'Tanpa Role'],
+            'spouse' => ['full_name' => 'Dengan Role Otomatis'],
         ])
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors('member_role');
+            ->assertCreated()
+            ->assertJsonPath('data.member_role', 'husband');
 
         $this->postJson('/api/family-members/'.$member->user_id.'/marriages', [
             'member_role' => 'unknown',
@@ -179,7 +179,7 @@ class MarriageRoleApiTest extends TestCase
             ->assertUnprocessable()
             ->assertJsonValidationErrors('spouse.gender');
 
-        $this->assertDatabaseCount('marriages', 0);
+        $this->assertDatabaseCount('marriages', 1);
         $this->assertDatabaseMissing('users', ['full_name' => 'Gender Pasangan Bertentangan']);
     }
 

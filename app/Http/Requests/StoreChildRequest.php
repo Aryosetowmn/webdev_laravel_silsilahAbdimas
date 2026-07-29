@@ -25,12 +25,20 @@ class StoreChildRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        if (! $this->has('relationship_type') || $this->input('relationship_type') === null) {
+            $this->merge([
+                'relationship_type' => ParentChildRelationshipType::BIOLOGICAL->value,
+            ]);
+        }
+    }
+
     public function rules(): array
     {
         return [
-            'relationship_type' => ['required', new Enum(ParentChildRelationshipType::class)],
+            'relationship_type' => ['nullable', new Enum(ParentChildRelationshipType::class)],
             'marriage_id' => [
-                'required_if:relationship_type,'.ParentChildRelationshipType::BIOLOGICAL->value,
                 'nullable',
                 'integer',
             ],
@@ -38,8 +46,8 @@ class StoreChildRequest extends FormRequest
             'gender' => ['nullable', new Enum(PersonGender::class)],
             'address' => ['nullable', 'string', 'max:255'],
             'birth_year' => ['nullable', 'digits:4'],
-            'nit' => ['missing'],
-            'legacy_family_tree_id' => ['missing'],
+            'nit' => ['nullable', 'string'],
+            'legacy_family_tree_id' => ['nullable', 'string'],
             'family_tree_id' => ['missing'],
             'avatar' => ['missing'],
             'user_id' => ['missing'],
