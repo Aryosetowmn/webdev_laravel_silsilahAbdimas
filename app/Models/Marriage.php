@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\MarriageRole;
+use App\Enums\MarriageStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -21,6 +22,7 @@ class Marriage extends Model
         'spouse_id',
         'member_role',
         'spouse_role',
+        'status',
         'marriage_order',
         'source_page',
         'source',
@@ -32,6 +34,7 @@ class Marriage extends Model
         'spouse_id' => 'integer',
         'member_role' => MarriageRole::class,
         'spouse_role' => MarriageRole::class,
+        'status' => MarriageStatus::class,
         'marriage_order' => 'integer',
     ];
 

@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Enums\MarriageRole;
+use App\Enums\MarriageStatus;
 use App\Enums\PersonGender;
 use App\Models\User;
 use App\Services\FamilyAccessService;
@@ -40,12 +41,19 @@ class StoreMarriageRequest extends FormRequest
                 'member_role' => $role,
             ]);
         }
+
+        if (! $this->has('status') || $this->input('status') === null) {
+            $this->merge([
+                'status' => MarriageStatus::MARRIED->value,
+            ]);
+        }
     }
 
     public function rules(): array
     {
         return [
             'member_role' => ['nullable', new Enum(MarriageRole::class)],
+            'status' => ['nullable', new Enum(MarriageStatus::class)],
             'spouse_role' => ['missing'],
             'spouse_unknown' => ['sometimes', 'boolean'],
             'spouse' => ['nullable', 'array'],

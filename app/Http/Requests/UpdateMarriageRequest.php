@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Enums\MarriageRole;
+use App\Enums\MarriageStatus;
 use App\Enums\PersonGender;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rules\Enum;
@@ -18,6 +19,7 @@ class UpdateMarriageRequest extends FormRequest
     {
         return [
             'member_role' => ['sometimes', 'required', new Enum(MarriageRole::class)],
+            'status' => ['sometimes', 'nullable', new Enum(MarriageStatus::class)],
             'spouse_role' => ['missing'],
             'spouse' => ['sometimes', 'nullable', 'array:full_name,gender,address,birth_year'],
             'spouse.full_name' => ['sometimes', 'required', 'string', 'max:255'],

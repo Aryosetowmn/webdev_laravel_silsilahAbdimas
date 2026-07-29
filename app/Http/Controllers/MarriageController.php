@@ -160,6 +160,7 @@ class MarriageController extends Controller
                     'spouse_id' => $spouse?->user_id,
                     'member_role' => $memberRole,
                     'spouse_role' => $spouseRole,
+                    'status' => $validated['status'] ?? 'married',
                     'marriage_order' => $order,
                     'source' => 'user_input',
                     'verification_status' => 'unverified',
@@ -198,9 +199,10 @@ class MarriageController extends Controller
 
         $hasSpouseData = array_key_exists('spouse', $validated);
         $hasMemberRole = array_key_exists('member_role', $validated);
-        if (! $hasSpouseData && ! $hasMemberRole) {
+        $hasStatus = array_key_exists('status', $validated);
+        if (! $hasSpouseData && ! $hasMemberRole && ! $hasStatus) {
             throw ValidationException::withMessages([
-                'marriage' => 'Kirim member_role atau objek spouse yang berisi fakta pasangan.',
+                'marriage' => 'Kirim status, member_role, atau objek spouse yang berisi fakta pasangan.',
             ]);
         }
 
@@ -286,6 +288,12 @@ class MarriageController extends Controller
                         ]);
                         $isRoleClassified = true;
                     }
+                }
+
+                if (array_key_exists('status', $validated) && $validated['status'] !== null) {
+                    $marriage->update([
+                        'status' => $validated['status'],
+                    ]);
                 }
 
                 if (
@@ -529,6 +537,7 @@ class MarriageController extends Controller
             'marriage_id' => $marriage->marriage_id,
             'member_id' => (int) $perspective->getKey(),
             'marriage_order' => $marriage->marriage_order,
+            'status' => $marriage->status?->value ?? (is_string($marriage->status) ? $marriage->status : 'married'),
             'member_role' => $roleFields['member_role'],
             'spouse_role' => $roleFields['spouse_role'],
             'is_role_classified' => $roleFields['is_role_classified'],

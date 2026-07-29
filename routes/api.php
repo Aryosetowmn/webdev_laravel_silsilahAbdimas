@@ -47,7 +47,7 @@ Route::middleware(['auth:sanctum', 'core.family.member'])->group(function () {
 
         Route::post('/family-members/{memberId}/marriages', [MarriageController::class, 'store'])
             ->whereNumber('memberId');
-        Route::patch('/marriages/{id}', [MarriageController::class, 'update'])
+        Route::match(['put', 'patch'], '/marriages/{id}', [MarriageController::class, 'update'])
             ->whereNumber('id');
         Route::delete('/marriages/{id}', [MarriageController::class, 'destroy'])
             ->whereNumber('id');
