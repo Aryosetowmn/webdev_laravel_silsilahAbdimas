@@ -267,6 +267,7 @@ class FamilyTreeDatasetImporter
         $attributes = [
             'member_id' => $member->user_id,
             'spouse_id' => $spouseId,
+            'status' => $data['status'] ?? \App\Enums\MarriageStatus::MARRIED->value,
             'marriage_order' => $order,
             'member_role' => $data['member_role'] ?? null,
             'spouse_role' => $data['spouse_role'] ?? null,

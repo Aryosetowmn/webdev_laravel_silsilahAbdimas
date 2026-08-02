@@ -196,6 +196,7 @@ class FamilyTreeBuilder
                     return [
                         'marriage_id' => $marriageId,
                         'marriage_order' => $marriageOrder,
+                        'status' => $marriage->status?->value ?? (is_string($marriage->status) ? $marriage->status : 'married'),
                         'member_role' => $roleFields['member_role'],
                         'spouse_role' => $roleFields['spouse_role'],
                         'is_role_classified' => $roleFields['is_role_classified'],

@@ -91,6 +91,7 @@ class FamilyTreeApiTest extends TestCase
                     'marriages' => [[
                         'marriage_id' => $rootMarriage->marriage_id,
                         'marriage_order' => 1,
+                        'status' => 'married',
                         'member_role' => null,
                         'spouse_role' => null,
                         'is_role_classified' => false,
@@ -129,6 +130,7 @@ class FamilyTreeApiTest extends TestCase
                             'marriages' => [[
                                 'marriage_id' => $firstChildMarriage->marriage_id,
                                 'marriage_order' => 1,
+                                'status' => 'married',
                                 'member_role' => null,
                                 'spouse_role' => null,
                                 'is_role_classified' => false,
