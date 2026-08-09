@@ -40,10 +40,10 @@ class ProfileController extends Controller
         $member = $request->user();
         $validated = $request->validate([
             'nit' => ['missing'],
-            'legacy_family_tree_id' => ['missing'],
             'user_id' => ['missing'],
             'member_id' => ['missing'],
             'actor_id' => ['missing'],
+            'authenticated_member_id' => ['missing'],
             'authenticated_member_id' => ['missing'],
             'full_name' => ['sometimes', 'required', 'string', 'max:255'],
             'gender' => ['sometimes', 'nullable', new Enum(PersonGender::class)],
@@ -62,6 +62,8 @@ class ProfileController extends Controller
             'family_head_position' => ['missing'],
             'relation_id' => ['missing'],
             'relationship_type' => ['missing'],
+            'is_biological' => ['missing'],
+            'isBiological' => ['missing'],
             'lineage_order' => ['missing'],
             'child_order' => ['missing'],
             'is_family_member' => ['missing'],
@@ -76,11 +78,6 @@ class ProfileController extends Controller
             throw ValidationException::withMessages([
                 'profile' => 'Kirim minimal satu data profil atau avatar untuk diperbarui.',
             ]);
-        }
-
-        if ($factualFields !== []) {
-            $validated['source'] = 'user_input';
-            $validated['verification_status'] = 'unverified';
         }
 
         $member = $this->applyUpdate($member, $validated, $request);

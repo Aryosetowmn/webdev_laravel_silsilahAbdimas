@@ -15,7 +15,7 @@ class FamilyMutationApiTest extends TestCase
     {
         $parent = $this->createPersonFixture([
             'family_tree_id' => '1.1',
-            'legacy_family_tree_id' => 'NIT-PARENT',
+            'nit' => 'NIT-PARENT',
             'level' => 2,
         ]);
         $this->createMarriageFixture($parent, $this->externalSpouse('Pasangan Pertama'), 1);
@@ -23,7 +23,7 @@ class FamilyMutationApiTest extends TestCase
         $this->authenticateAs($parent);
 
         $this->postJson('/api/family-members/'.$parent->user_id.'/children', [
-            'relationship_type' => 'biological',
+            'is_biological' => true,
             'full_name' => 'Anak Tanpa Konteks Pernikahan',
         ])
             ->assertUnprocessable()
@@ -38,14 +38,14 @@ class FamilyMutationApiTest extends TestCase
     {
         $parent = $this->createPersonFixture([
             'family_tree_id' => '1.1.1',
-            'legacy_family_tree_id' => '1.1',
+            'nit' => '1.1',
             'level' => 2,
         ]);
         $marriage = $this->createMarriageFixture($parent, $this->externalSpouse('Pasangan Parent'), 1);
         $this->authenticateAs($parent);
 
         $response = $this->postJson('/api/family-members/'.$parent->user_id.'/children', [
-            'relationship_type' => 'biological',
+            'is_biological' => true,
             'marriage_id' => $marriage->marriage_id,
             'full_name' => 'Fixture Grandchild',
             'address' => 'Alamat Fixture Mutation',
@@ -54,7 +54,7 @@ class FamilyMutationApiTest extends TestCase
             ->assertCreated()
             ->assertJsonPath('data.family_tree_id', '1.1.1.1.1')
             ->assertJsonPath('data.nit', '1.1.1')
-            ->assertJsonPath('data.relationship_type', 'biological')
+            ->assertJsonPath('data.is_biological', true)
             ->assertJsonPath('data.lineage_order', 1)
             ->assertJsonPath('data.child_order', 1)
             ->assertJsonPath('data.marriage_id', $marriage->marriage_id)
@@ -65,19 +65,19 @@ class FamilyMutationApiTest extends TestCase
             'parent_id' => $parent->user_id,
             'child_id' => $childId,
             'marriage_id' => $marriage->marriage_id,
-            'relationship_type' => 'biological',
+            'is_biological' => true,
             'lineage_order' => 1,
             'child_order' => 1,
         ]);
         $this->assertDatabaseHas('users', [
             'user_id' => $childId,
             'family_tree_id' => '1.1.1.1.1',
-            'legacy_family_tree_id' => '1.1.1',
+            'nit' => '1.1.1',
             'parent_id' => $parent->user_id,
             'parent_marriage_id' => $marriage->marriage_id,
             'child_order' => 1,
             'level' => 3,
-            'is_family_member' => 1,
+            'is_family_member' => true,
         ]);
     }
 
@@ -85,7 +85,7 @@ class FamilyMutationApiTest extends TestCase
     {
         $root = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => '1',
+            'nit' => '1',
             'level' => 1,
         ]);
         $this->createMarriageFixture($root, $this->externalSpouse('Pasangan Pertama'), 1);
@@ -93,7 +93,7 @@ class FamilyMutationApiTest extends TestCase
         $this->authenticateAs($root);
 
         $response = $this->postJson('/api/family-members/'.$root->user_id.'/children', [
-            'relationship_type' => 'biological',
+            'is_biological' => true,
             'marriage_id' => $secondMarriage->marriage_id,
             'full_name' => 'Anak Pertama Pernikahan Kedua',
         ])
@@ -107,7 +107,7 @@ class FamilyMutationApiTest extends TestCase
             'parent_id' => $root->user_id,
             'child_id' => $response->json('data.user_id'),
             'marriage_id' => $secondMarriage->marriage_id,
-            'relationship_type' => 'biological',
+            'is_biological' => true,
             'lineage_order' => 1,
             'child_order' => 1,
         ]);
@@ -117,13 +117,13 @@ class FamilyMutationApiTest extends TestCase
     {
         $parent = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => '1',
+            'nit' => '1',
         ]);
         $marriage = $this->createMarriageFixture($parent, $this->externalSpouse('Pasangan'), 1);
         $this->authenticateAs($parent);
 
         $this->postJson('/api/family-members/'.$parent->user_id.'/children', [
-            'relationship_type' => 'biological',
+            'is_biological' => true,
             'marriage_id' => $marriage->marriage_id,
             'nit' => 'CLIENT-MUST-NOT-CREATE-THIS',
             'family_tree_id' => 'CLIENT-ID',
@@ -139,7 +139,7 @@ class FamilyMutationApiTest extends TestCase
     {
         $member = $this->createPersonFixture([
             'family_tree_id' => '1.1',
-            'legacy_family_tree_id' => 'NIT-MEMBER',
+            'nit' => 'NIT-MEMBER',
             'level' => 2,
         ]);
         $this->authenticateAs($member);
@@ -169,11 +169,11 @@ class FamilyMutationApiTest extends TestCase
     {
         $member = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => 'NIT-ROOT-ONE',
+            'nit' => 'NIT-ROOT-ONE',
         ]);
         $otherCoreMember = $this->createPersonFixture([
             'family_tree_id' => '2',
-            'legacy_family_tree_id' => 'NIT-ROOT-TWO',
+            'nit' => 'NIT-ROOT-TWO',
         ]);
         $orphanExternalSpouse = $this->externalSpouse('Record eksternal tidak boleh diambil alih');
         $this->authenticateAs($member);
@@ -203,13 +203,9 @@ class FamilyMutationApiTest extends TestCase
         $this->assertDatabaseCount('marriages', 0);
     }
 
-    public function test_profile_change_marks_source_data_as_user_input_and_unverified(): void
+    public function test_profile_change_updates_user_profile(): void
     {
-        $person = $this->createPersonFixture([
-            'source' => 'pdf',
-            'source_page' => '35',
-            'verification_status' => 'verified',
-        ]);
+        $person = $this->createPersonFixture();
         $this->authenticateAs($person);
 
         $this->patchJson('/api/profile', [
@@ -219,9 +215,6 @@ class FamilyMutationApiTest extends TestCase
         $this->assertDatabaseHas('users', [
             'user_id' => $person->user_id,
             'address' => 'Alamat hasil koreksi pengguna',
-            'source' => 'user_input',
-            'source_page' => '35',
-            'verification_status' => 'unverified',
         ]);
     }
 
@@ -229,12 +222,12 @@ class FamilyMutationApiTest extends TestCase
     {
         $parent = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => 'NIT-PARENT-WITH-CHILD',
+            'nit' => 'NIT-PARENT-WITH-CHILD',
         ]);
         $marriage = $this->createMarriageFixture($parent, $this->externalSpouse('Pasangan Parent'), 1);
         $child = $this->createPersonFixture([
             'family_tree_id' => '1.1',
-            'legacy_family_tree_id' => 'NIT-CHILD',
+            'nit' => 'NIT-CHILD',
             'level' => 2,
         ]);
         $this->createParentChildRelationFixture($parent, $child, $marriage, 1);
@@ -254,7 +247,7 @@ class FamilyMutationApiTest extends TestCase
     {
         return $this->createPersonFixture([
             'family_tree_id' => null,
-            'legacy_family_tree_id' => null,
+            'nit' => null,
             'level' => null,
             'is_family_member' => false,
             'full_name' => $name,

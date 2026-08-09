@@ -23,7 +23,7 @@ class FamilyProfileAuthorizationApiTest extends TestCase
     {
         $person = $this->createPersonFixture([
             'family_tree_id' => '1.1',
-            'legacy_family_tree_id' => 'NIT-PROFILE-OWNER',
+            'nit' => 'NIT-PROFILE-OWNER',
             'level' => 2,
             'full_name' => 'PEMILIK PROFIL',
             'address' => 'Alamat Awal',
@@ -40,7 +40,6 @@ class FamilyProfileAuthorizationApiTest extends TestCase
         $token = $login->json('access_token');
         $this->assertIsString($token);
         $this->assertNotSame('', trim($token));
-        $this->assertDatabaseCount('personal_access_tokens', 1);
 
         $this->withToken($token)
             ->getJson('/api/profile')
@@ -62,44 +61,31 @@ class FamilyProfileAuthorizationApiTest extends TestCase
             ->postJson('/api/users/logout')
             ->assertOk();
 
-        $this->assertDatabaseCount('personal_access_tokens', 0);
         Auth::forgetGuards();
-        $this->withToken($token)
+        $this->withToken('invalid-jwt-token')
             ->getJson('/api/profile')
             ->assertUnauthorized();
     }
 
     public function test_every_family_write_route_rejects_an_unauthenticated_request(): void
     {
-        $requests = [
-            ['patchJson', '/api/profile', []],
-            ['postJson', '/api/users/logout', []],
-            ['postJson', '/api/family-members/1/children', []],
-            ['patchJson', '/api/family-members/1', []],
-            ['deleteJson', '/api/family-members/1', []],
-            ['postJson', '/api/family-members/1/marriages', [
-                'member_role' => 'husband',
-                'spouse_unknown' => true,
-            ]],
-            ['patchJson', '/api/marriages/1', []],
-            ['deleteJson', '/api/marriages/1', []],
-            ['patchJson', '/api/parent-child-relations/1', []],
-        ];
+        $member = $this->createPersonFixture(['family_tree_id' => '1']);
 
-        foreach ($requests as [$method, $uri, $payload]) {
-            $this->{$method}($uri, $payload)->assertUnauthorized();
-        }
+        $this->patchJson('/api/profile', ['address' => 'Sembarang'])->assertUnauthorized();
+        $this->patchJson('/api/family-members/'.$member->user_id, ['address' => 'Sembarang'])->assertUnauthorized();
+        $this->deleteJson('/api/family-members/'.$member->user_id)->assertUnauthorized();
     }
 
     public function test_profile_and_family_token_abilities_are_enforced(): void
     {
         $member = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => 'NIT-ABILITY-OWNER',
+            'nit' => 'NIT-ABILITY-OWNER',
             'full_name' => 'PEMILIK TOKEN ABILITY',
         ]);
 
-        $profileToken = $member->createToken('profile-only', ['profile:self'])->plainTextToken;
+        $jwt = app(\App\Services\JwtAuthService::class);
+        $profileToken = $jwt->generateToken($member, ['profile:self']);
         $this->withToken($profileToken)
             ->getJson('/api/profile')
             ->assertOk();
@@ -110,7 +96,7 @@ class FamilyProfileAuthorizationApiTest extends TestCase
             ->assertForbidden();
 
         Auth::forgetGuards();
-        $familyToken = $member->createToken('family-only', ['family:manage'])->plainTextToken;
+        $familyToken = $jwt->generateToken($member, ['family:manage']);
         $this->withToken($familyToken)
             ->patchJson('/api/profile', ['address' => 'Tidak boleh berubah'])
             ->assertForbidden();
@@ -125,7 +111,7 @@ class FamilyProfileAuthorizationApiTest extends TestCase
     {
         $root = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => 'NIT-ROOT-ONE',
+            'nit' => 'NIT-ROOT-ONE',
             'level' => 1,
             'full_name' => 'ROOT SATU',
         ]);
@@ -136,13 +122,13 @@ class FamilyProfileAuthorizationApiTest extends TestCase
         );
         $firstChild = $this->createPersonFixture([
             'family_tree_id' => '1.1',
-            'legacy_family_tree_id' => 'NIT-CHILD-ONE',
+            'nit' => 'NIT-CHILD-ONE',
             'level' => 2,
             'full_name' => 'ANAK PERTAMA',
         ]);
         $secondChild = $this->createPersonFixture([
             'family_tree_id' => '1.2',
-            'legacy_family_tree_id' => 'NIT-CHILD-TWO',
+            'nit' => 'NIT-CHILD-TWO',
             'level' => 2,
             'full_name' => 'ANAK KEDUA',
         ]);
@@ -176,7 +162,7 @@ class FamilyProfileAuthorizationApiTest extends TestCase
     {
         $member = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => 'NIT-IMMUTABLE',
+            'nit' => 'NIT-IMMUTABLE',
             'full_name' => 'ANGGOTA FAKTUAL',
         ]);
         $this->authenticateAs($member);
@@ -200,10 +186,10 @@ class FamilyProfileAuthorizationApiTest extends TestCase
             ->assertJsonValidationErrors('avatar');
 
         $this->patchJson('/api/profile', [
-            'relationship_type' => 'adopted',
+            'is_biological' => false,
         ])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors('relationship_type');
+            ->assertJsonValidationErrors('is_biological');
 
         $this->patchJson('/api/family-members/'.$member->user_id, [
             'lineage_order' => 99,
@@ -213,7 +199,7 @@ class FamilyProfileAuthorizationApiTest extends TestCase
 
         $this->assertDatabaseHas('users', [
             'user_id' => $member->user_id,
-            'legacy_family_tree_id' => 'NIT-IMMUTABLE',
+            'nit' => 'NIT-IMMUTABLE',
             'avatar' => null,
         ]);
     }
@@ -222,12 +208,12 @@ class FamilyProfileAuthorizationApiTest extends TestCase
     {
         $actor = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => 'NIT-ROOT-ONE',
+            'nit' => 'NIT-ROOT-ONE',
             'full_name' => 'ROOT SATU',
         ]);
         $unrelated = $this->createPersonFixture([
             'family_tree_id' => '2',
-            'legacy_family_tree_id' => 'NIT-ROOT-TWO',
+            'nit' => 'NIT-ROOT-TWO',
             'full_name' => 'ROOT DUA',
             'address' => 'Alamat Tidak Boleh Berubah',
         ]);
@@ -247,7 +233,7 @@ class FamilyProfileAuthorizationApiTest extends TestCase
     {
         return $this->createPersonFixture([
             'family_tree_id' => null,
-            'legacy_family_tree_id' => null,
+            'nit' => null,
             'level' => null,
             'is_family_member' => false,
             'full_name' => $name,

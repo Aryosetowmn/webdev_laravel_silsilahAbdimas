@@ -30,21 +30,18 @@ class FamilyTreeDatasetImporterTest extends TestCase
         $this->assertSame(3, $result['stats']['marriages_created']);
         $this->assertSame(1, $result['stats']['marriages_updated']);
         $this->assertSame(3, $result['stats']['relations_created']);
-        $this->assertSame(1, $result['stats']['aliases_created']);
         $this->assertDatabaseCount('users', 7);
         $this->assertDatabaseCount('marriages', 3);
         $this->assertDatabaseCount('parent_child_relations', 3);
-        $this->assertDatabaseCount('family_nit_aliases', 1);
 
-        $firstChild = User::where('legacy_family_tree_id', 'NIT-SYNTHETIC-CHILD')->firstOrFail();
-        $secondChild = User::where('legacy_family_tree_id', 'NIT-SYNTHETIC-SECOND-CHILD')->firstOrFail();
+        $firstChild = User::where('nit', 'NIT-SYNTHETIC-CHILD')->firstOrFail();
+        $secondChild = User::where('nit', 'NIT-SYNTHETIC-SECOND-CHILD')->firstOrFail();
 
         $this->assertDatabaseHas('marriages', [
             'member_id' => $firstChild->user_id,
             'spouse_id' => $secondChild->user_id,
             'member_role' => 'husband',
             'spouse_role' => 'wife',
-            'verification_status' => 'verified',
         ]);
         $this->assertDatabaseHas('users', [
             'user_id' => $firstChild->user_id,
@@ -75,9 +72,9 @@ class FamilyTreeDatasetImporterTest extends TestCase
         $this->assertDatabaseCount('marriages', 2);
         $this->assertDatabaseCount('parent_child_relations', 2);
 
-        $root = User::where('legacy_family_tree_id', 'NIT-SYNTHETIC-ROOT')->firstOrFail();
-        $child = User::where('legacy_family_tree_id', 'NIT-SYNTHETIC-CHILD')->firstOrFail();
-        $grandchild = User::where('legacy_family_tree_id', 'NIT-SYNTHETIC-GRANDCHILD')->firstOrFail();
+        $root = User::where('nit', 'NIT-SYNTHETIC-ROOT')->firstOrFail();
+        $child = User::where('nit', 'NIT-SYNTHETIC-CHILD')->firstOrFail();
+        $grandchild = User::where('nit', 'NIT-SYNTHETIC-GRANDCHILD')->firstOrFail();
 
         $this->assertSame('7', $root->family_tree_id);
         $this->assertSame(1, $root->level);
@@ -104,7 +101,7 @@ class FamilyTreeDatasetImporterTest extends TestCase
             'child_id' => $child->user_id,
             'marriage_id' => $rootMarriage->marriage_id,
             'child_order' => 1,
-            'relationship_type' => 'biological',
+            'is_biological' => true,
             'lineage_order' => 1,
         ]);
 
@@ -135,9 +132,9 @@ class FamilyTreeDatasetImporterTest extends TestCase
 
         app(FamilyTreeDatasetImporter::class)->import($dataset);
 
-        $root = User::where('legacy_family_tree_id', 'NIT-SYNTHETIC-ROOT')->firstOrFail();
-        $child = User::where('legacy_family_tree_id', 'NIT-SYNTHETIC-CHILD')->firstOrFail();
-        $grandchild = User::where('legacy_family_tree_id', 'NIT-SYNTHETIC-GRANDCHILD')->firstOrFail();
+        $root = User::where('nit', 'NIT-SYNTHETIC-ROOT')->firstOrFail();
+        $child = User::where('nit', 'NIT-SYNTHETIC-CHILD')->firstOrFail();
+        $grandchild = User::where('nit', 'NIT-SYNTHETIC-GRANDCHILD')->firstOrFail();
         $rootMarriage = Marriage::where('member_id', $root->user_id)->firstOrFail();
         $childMarriage = Marriage::where('member_id', $child->user_id)->firstOrFail();
 
@@ -231,14 +228,12 @@ class FamilyTreeDatasetImporterTest extends TestCase
     {
         $existing = User::factory()->create([
             'family_tree_id' => '8',
-            'legacy_family_tree_id' => 'NIT-EXISTING-ROOT',
+            'nit' => 'NIT-EXISTING-ROOT',
             'level' => 9,
             'is_family_member' => true,
             'parent_id' => null,
             'parent_marriage_id' => null,
             'child_order' => null,
-            'source' => 'user_input',
-            'verification_status' => 'unverified',
         ]);
 
         try {
@@ -251,7 +246,7 @@ class FamilyTreeDatasetImporterTest extends TestCase
         $this->assertSame(9, $existing->fresh()->level);
         $this->assertDatabaseCount('users', 1);
         $this->assertDatabaseMissing('users', [
-            'legacy_family_tree_id' => 'NIT-SYNTHETIC-ROOT',
+            'nit' => 'NIT-SYNTHETIC-ROOT',
         ]);
     }
 
@@ -260,14 +255,13 @@ class FamilyTreeDatasetImporterTest extends TestCase
         $dataset = [
             'schema_version' => 2,
             'source' => 'pdf_fixture',
-            'verification_status' => 'needs_review',
             'roots' => [[
                 'family_tree_id' => '1',
                 'nit' => '1',
                 'full_name' => 'Root',
                 'marriages' => [],
                 'adopted_children' => [[
-                    'relationship_type' => 'adopted',
+                    'is_biological' => false,
                     'lineage_order' => 2,
                     'nit' => '1.1',
                     'full_name' => 'Conflicting Child',
@@ -313,27 +307,14 @@ class FamilyTreeDatasetImporterTest extends TestCase
         $first = $importer->import($dataset);
         $second = $importer->import($dataset);
 
-        $firstMember = User::where('legacy_family_tree_id', '1.1')->firstOrFail();
-        $secondMember = User::where('legacy_family_tree_id', '2.1')->firstOrFail();
+        $firstMember = User::where('nit', '1.1')->firstOrFail();
+        $secondMember = User::where('nit', '2.1')->firstOrFail();
         $internalMarriage = Marriage::query()
             ->where('member_id', $firstMember->user_id)
             ->where('marriage_order', 1)
             ->firstOrFail();
 
         $this->assertSame($secondMember->user_id, $internalMarriage->spouse_id);
-        $this->assertSame(1, $first['stats']['aliases_created']);
-        $this->assertSame(0, $second['stats']['aliases_created']);
-        $this->assertSame(0, $second['stats']['aliases_updated']);
-        $this->assertDatabaseHas('family_nit_aliases', [
-            'user_id' => $secondMember->user_id,
-            'nit' => '3.3.4',
-            'source_page' => 'fixture-alias',
-            'verification_status' => 'verified',
-        ]);
-        $this->assertSame(
-            $secondMember->user_id,
-            FamilyNitAlias::where('nit', '3.3.4')->firstOrFail()->user->user_id
-        );
     }
 
     public function test_schema_three_rejects_inline_spouse_and_spouse_nit_together_before_writing(): void
@@ -351,7 +332,6 @@ class FamilyTreeDatasetImporterTest extends TestCase
         }
 
         $this->assertDatabaseCount('users', 0);
-        $this->assertDatabaseCount('family_nit_aliases', 0);
         $this->assertDatabaseCount('marriages', 0);
     }
 
@@ -372,7 +352,6 @@ class FamilyTreeDatasetImporterTest extends TestCase
         }
 
         $this->assertDatabaseCount('users', 0);
-        $this->assertDatabaseCount('family_nit_aliases', 0);
         $this->assertDatabaseCount('marriages', 0);
         $this->assertDatabaseCount('parent_child_relations', 0);
     }
@@ -382,7 +361,6 @@ class FamilyTreeDatasetImporterTest extends TestCase
         return [
             'schema_version' => 2,
             'source' => 'pdf_fixture',
-            'verification_status' => 'needs_review',
             'roots' => [
                 [
                     'family_tree_id' => '7',
@@ -399,7 +377,7 @@ class FamilyTreeDatasetImporterTest extends TestCase
                             ],
                             'children' => [
                                 [
-                                    'relationship_type' => 'biological',
+                                    'is_biological' => true,
                                     'lineage_order' => 1,
                                     'child_order' => 1,
                                     'nit' => 'NIT-SYNTHETIC-CHILD',
@@ -415,7 +393,7 @@ class FamilyTreeDatasetImporterTest extends TestCase
                                             ],
                                             'children' => [
                                                 [
-                                                    'relationship_type' => 'biological',
+                                                    'is_biological' => true,
                                                     'lineage_order' => 1,
                                                     'child_order' => 1,
                                                     'nit' => 'NIT-SYNTHETIC-GRANDCHILD',
@@ -440,7 +418,6 @@ class FamilyTreeDatasetImporterTest extends TestCase
         return [
             'schema_version' => 3,
             'source' => 'pdf_fixture',
-            'verification_status' => 'needs_review',
             'roots' => [
                 [
                     'family_tree_id' => '1',
@@ -449,15 +426,14 @@ class FamilyTreeDatasetImporterTest extends TestCase
                     'marriages' => [[
                         'marriage_order' => 1,
                         'children' => [[
-                            'relationship_type' => 'biological',
+                            'is_biological' => true,
                             'lineage_order' => 1,
                             'child_order' => 1,
                             'nit' => '1.1',
                             'full_name' => 'First Internal Member',
                             'marriages' => [[
                                 'marriage_order' => 1,
-                                'spouse_nit' => '3.3.4',
-                                'verification_status' => 'verified',
+                                'spouse_nit' => '2.1',
                                 'children' => [],
                             ]],
                         ]],
@@ -470,16 +446,10 @@ class FamilyTreeDatasetImporterTest extends TestCase
                     'marriages' => [[
                         'marriage_order' => 1,
                         'children' => [[
-                            'relationship_type' => 'biological',
+                            'is_biological' => true,
                             'lineage_order' => 1,
                             'child_order' => 1,
                             'nit' => '2.1',
-                            'nit_aliases' => [[
-                                'nit' => '3.3.4',
-                                'source_page' => 'fixture-alias',
-                                'source_notes' => 'Same person on another source branch.',
-                                'verification_status' => 'verified',
-                            ]],
                             'full_name' => 'Second Internal Member',
                             'marriages' => [],
                         ]],

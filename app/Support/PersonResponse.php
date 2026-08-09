@@ -14,7 +14,7 @@ class PersonResponse
 
         return [
             'user_id' => (int) $person->getKey(),
-            'nit' => $person->legacy_family_tree_id,
+            'nit' => $person->nit,
             'family_tree_id' => $person->family_tree_id,
             'level' => $person->level === null ? null : (int) $person->level,
             'full_name' => $person->full_name,
@@ -31,10 +31,7 @@ class PersonResponse
     public function present(User $person): array
     {
         return $this->identity($person) + [
-            'source' => $person->source,
-            'source_page' => $person->source_page,
-            'source_notes' => $person->source_notes,
-            'verification_status' => $person->verification_status,
+            'is_family_member' => (bool) $person->is_family_member,
         ];
     }
 
@@ -56,16 +53,12 @@ class PersonResponse
 
     public function relationFields(ParentChildRelation $relation): array
     {
-        $relationshipType = $relation->relationship_type;
-
         return [
             'relation_id' => (int) $relation->getKey(),
             'parent_id' => (int) $relation->parent_id,
             'child_id' => (int) $relation->child_id,
             'marriage_id' => $this->nullableInt($relation->marriage_id),
-            'relationship_type' => $relationshipType instanceof BackedEnum
-                ? $relationshipType->value
-                : ($relationshipType === null ? null : (string) $relationshipType),
+            'is_biological' => (bool) $relation->is_biological,
             'lineage_order' => $this->nullableInt($relation->lineage_order),
             'child_order' => $this->nullableInt($relation->child_order),
         ];

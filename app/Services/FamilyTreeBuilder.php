@@ -91,7 +91,7 @@ class FamilyTreeBuilder
             $adoptedRelations = ParentChildRelation::query()
                 ->whereIn('parent_id', $memberIds)
                 ->whereNull('marriage_id')
-                ->where('relationship_type', 'adopted')
+                ->where('is_biological', false)
                 ->orderBy('parent_id')
                 ->orderBy('lineage_order')
                 ->orderBy('id')

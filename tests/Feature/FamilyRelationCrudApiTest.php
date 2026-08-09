@@ -15,7 +15,7 @@ class FamilyRelationCrudApiTest extends TestCase
     {
         $root = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => 'NIT-1',
+            'nit' => 'NIT-1',
             'level' => 1,
             'full_name' => 'ROOT',
         ]);
@@ -26,7 +26,7 @@ class FamilyRelationCrudApiTest extends TestCase
         );
         $parent = $this->createPersonFixture([
             'family_tree_id' => '1.1.1',
-            'legacy_family_tree_id' => 'NIT-1.1',
+            'nit' => 'NIT-1.1',
             'level' => 2,
             'full_name' => 'PARENT DUA PERNIKAHAN',
         ]);
@@ -81,8 +81,7 @@ class FamilyRelationCrudApiTest extends TestCase
             ->assertJsonPath('data.marriage_id', $secondMarriage->marriage_id)
             ->assertJsonPath('data.child_order', 2)
             ->assertJsonPath('data.child.family_tree_id', '1.1.1.2.2')
-            ->assertJsonPath('data.child.level', 3)
-            ->assertJsonPath('data.child.verification_status', 'unverified');
+            ->assertJsonPath('data.child.level', 3);
 
         $this->assertDatabaseHas('parent_child_relations', [
             'id' => $movedRelation->id,
@@ -114,12 +113,12 @@ class FamilyRelationCrudApiTest extends TestCase
     {
         $firstParent = $this->createPersonFixture([
             'family_tree_id' => '1.1',
-            'legacy_family_tree_id' => 'NIT-1.1',
+            'nit' => 'NIT-1.1',
             'level' => 2,
         ]);
         $secondParent = $this->createPersonFixture([
             'family_tree_id' => '1.2',
-            'legacy_family_tree_id' => 'NIT-1.2',
+            'nit' => 'NIT-1.2',
             'level' => 2,
         ]);
         $sourceMarriage = $this->createMarriageFixture(
@@ -154,7 +153,7 @@ class FamilyRelationCrudApiTest extends TestCase
     {
         return $this->createPersonFixture([
             'family_tree_id' => null,
-            'legacy_family_tree_id' => null,
+            'nit' => null,
             'level' => null,
             'is_family_member' => false,
             'full_name' => $name,
@@ -165,7 +164,7 @@ class FamilyRelationCrudApiTest extends TestCase
     {
         return $this->createPersonFixture([
             'family_tree_id' => $familyTreeId,
-            'legacy_family_tree_id' => 'NIT-'.$familyTreeId,
+            'nit' => 'NIT-'.$familyTreeId,
             'level' => 3,
             'full_name' => $name,
         ]);

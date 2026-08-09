@@ -17,7 +17,7 @@ class MarriageRoleApiTest extends TestCase
     {
         $husband = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => 'NIT-HUSBAND',
+            'nit' => 'NIT-HUSBAND',
             'full_name' => 'Suami Inti',
             'gender' => 'male',
         ]);
@@ -50,7 +50,7 @@ class MarriageRoleApiTest extends TestCase
 
         $wife = $this->createPersonFixture([
             'family_tree_id' => '2',
-            'legacy_family_tree_id' => 'NIT-WIFE',
+            'nit' => 'NIT-WIFE',
             'full_name' => 'Istri Inti',
             'gender' => 'female',
         ]);
@@ -81,7 +81,7 @@ class MarriageRoleApiTest extends TestCase
     {
         $member = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => 'NIT-UNKNOWN-GENDER',
+            'nit' => 'NIT-UNKNOWN-GENDER',
             'gender' => null,
         ]);
         $this->authenticateAs($member);
@@ -110,7 +110,7 @@ class MarriageRoleApiTest extends TestCase
     {
         $male = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => 'NIT-MALE',
+            'nit' => 'NIT-MALE',
             'gender' => 'male',
         ]);
         $this->authenticateAs($male);
@@ -127,7 +127,7 @@ class MarriageRoleApiTest extends TestCase
 
         $female = $this->createPersonFixture([
             'family_tree_id' => '2',
-            'legacy_family_tree_id' => 'NIT-FEMALE',
+            'nit' => 'NIT-FEMALE',
             'gender' => 'female',
         ]);
         $this->authenticateAs($female);
@@ -151,7 +151,7 @@ class MarriageRoleApiTest extends TestCase
     {
         $member = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => 'NIT-ROLE-VALIDATION',
+            'nit' => 'NIT-ROLE-VALIDATION',
             'gender' => 'male',
         ]);
         $this->authenticateAs($member);
@@ -187,12 +187,12 @@ class MarriageRoleApiTest extends TestCase
     {
         $member = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => 'NIT-LEGACY-BLOCK',
+            'nit' => 'NIT-LEGACY-BLOCK',
             'gender' => null,
         ]);
         $legacySpouse = $this->createPersonFixture([
             'family_tree_id' => '1.0.1',
-            'legacy_family_tree_id' => null,
+            'nit' => null,
             'is_family_member' => false,
         ]);
         $legacy = $this->createMarriageFixture($member, $legacySpouse, 1);
@@ -218,12 +218,12 @@ class MarriageRoleApiTest extends TestCase
     {
         $wife = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => 'NIT-WIFE-CROSS-POSITION',
+            'nit' => 'NIT-WIFE-CROSS-POSITION',
             'gender' => 'female',
         ]);
         $firstHusband = $this->createPersonFixture([
             'family_tree_id' => '2',
-            'legacy_family_tree_id' => 'NIT-FIRST-HUSBAND',
+            'nit' => 'NIT-FIRST-HUSBAND',
             'gender' => 'male',
         ]);
         $firstMarriage = $this->classifiedMarriage(
@@ -259,12 +259,12 @@ class MarriageRoleApiTest extends TestCase
     {
         $husband = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => 'NIT-HUSBAND-CROSS-POSITION',
+            'nit' => 'NIT-HUSBAND-CROSS-POSITION',
             'gender' => 'male',
         ]);
         $firstWife = $this->createPersonFixture([
             'family_tree_id' => '2',
-            'legacy_family_tree_id' => 'NIT-FIRST-WIFE',
+            'nit' => 'NIT-FIRST-WIFE',
             'gender' => 'female',
         ]);
         $this->classifiedMarriage($firstWife, $husband, 'wife', 'husband');
@@ -295,13 +295,13 @@ class MarriageRoleApiTest extends TestCase
     {
         $member = $this->createPersonFixture([
             'family_tree_id' => '1.1',
-            'legacy_family_tree_id' => 'NIT-LEGACY-MEMBER',
+            'nit' => 'NIT-LEGACY-MEMBER',
             'level' => 2,
             'gender' => null,
         ]);
         $spouse = $this->createPersonFixture([
             'family_tree_id' => '1.1.0.1',
-            'legacy_family_tree_id' => null,
+            'nit' => null,
             'level' => 2,
             'is_family_member' => false,
             'gender' => null,
@@ -343,7 +343,7 @@ class MarriageRoleApiTest extends TestCase
         $this->assertDatabaseHas('users', [
             'user_id' => $member->user_id,
             'family_tree_id' => '1.1',
-            'legacy_family_tree_id' => 'NIT-LEGACY-MEMBER',
+            'nit' => 'NIT-LEGACY-MEMBER',
         ]);
         $this->assertDatabaseHas('users', [
             'user_id' => $spouse->user_id,
@@ -368,7 +368,7 @@ class MarriageRoleApiTest extends TestCase
     {
         $member = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => 'NIT-READ-ONLY-ROLE-FIELDS',
+            'nit' => 'NIT-READ-ONLY-ROLE-FIELDS',
         ]);
         $this->authenticateAs($member);
         $computedFields = [
@@ -387,7 +387,7 @@ class MarriageRoleApiTest extends TestCase
 
         $spouse = $this->createPersonFixture([
             'family_tree_id' => '1.0.1',
-            'legacy_family_tree_id' => null,
+            'nit' => null,
             'is_family_member' => false,
         ]);
         $marriage = $this->classifiedMarriage($member, $spouse, 'husband', 'wife');
@@ -405,7 +405,7 @@ class MarriageRoleApiTest extends TestCase
     {
         $wife = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => 'NIT-WIFE-UNKNOWN-HUSBAND',
+            'nit' => 'NIT-WIFE-UNKNOWN-HUSBAND',
             'gender' => 'female',
         ]);
         $this->authenticateAs($wife);
@@ -452,8 +452,6 @@ class MarriageRoleApiTest extends TestCase
             'member_role' => $memberRole,
             'spouse_role' => $spouseRole,
             'marriage_order' => $order,
-            'source' => 'test_fixture',
-            'verification_status' => 'verified',
         ]);
     }
 }

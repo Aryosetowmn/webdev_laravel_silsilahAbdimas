@@ -27,31 +27,39 @@ return new class extends Migration
 
             foreach ($relationsByParent as $parentId => $relations) {
                 $parentId = (int) $parentId;
-                $fallbackMarriage = DB::table('marriages')
-                    ->where('member_id', $parentId)
-                    ->where('source', 'legacy_unresolved')
-                    ->lockForUpdate()
-                    ->first();
+                $fallbackQuery = DB::table('marriages')
+                    ->where('member_id', $parentId);
+                if (Schema::hasColumn('marriages', 'source')) {
+                    $fallbackQuery->where('source', 'legacy_unresolved');
+                }
+                $fallbackMarriage = $fallbackQuery->lockForUpdate()->first();
 
                 if ($fallbackMarriage === null) {
                     $nextMarriageOrder = (int) DB::table('marriages')
                         ->where('member_id', $parentId)
                         ->lockForUpdate()
                         ->max('marriage_order') + 1;
-                    $parentSourcePage = DB::table('users')
-                        ->where('user_id', $parentId)
-                        ->value('source_page');
+                    $parentSourcePage = Schema::hasColumn('users', 'source_page')
+                        ? DB::table('users')->where('user_id', $parentId)->value('source_page')
+                        : null;
                     $timestamp = now();
-                    $marriageId = DB::table('marriages')->insertGetId([
+                    $insertData = [
                         'member_id' => $parentId,
                         'spouse_id' => null,
                         'marriage_order' => $nextMarriageOrder,
-                        'source_page' => $parentSourcePage,
-                        'source' => 'legacy_unresolved',
-                        'verification_status' => 'needs_review',
                         'created_at' => $timestamp,
                         'updated_at' => $timestamp,
-                    ], 'marriage_id');
+                    ];
+                    if (Schema::hasColumn('marriages', 'verification_status')) {
+                        $insertData['verification_status'] = 'needs_review';
+                    }
+                    if (Schema::hasColumn('marriages', 'source_page')) {
+                        $insertData['source_page'] = $parentSourcePage;
+                    }
+                    if (Schema::hasColumn('marriages', 'source')) {
+                        $insertData['source'] = 'legacy_unresolved';
+                    }
+                    $marriageId = DB::table('marriages')->insertGetId($insertData, 'marriage_id');
                 } else {
                     $marriageId = (int) $fallbackMarriage->marriage_id;
                 }
@@ -77,22 +85,29 @@ return new class extends Migration
 
                 foreach ($orderedRelations as $index => $relation) {
                     $childOrder = $existingChildOrder + $index + 1;
+                    $relationUpdates = [
+                        'marriage_id' => $marriageId,
+                        'child_order' => $childOrder,
+                        'updated_at' => now(),
+                    ];
+                    if (Schema::hasColumn('parent_child_relations', 'verification_status')) {
+                        $relationUpdates['verification_status'] = 'needs_review';
+                    }
                     DB::table('parent_child_relations')
                         ->where('id', $relation->id)
-                        ->update([
-                            'marriage_id' => $marriageId,
-                            'child_order' => $childOrder,
-                            'verification_status' => 'needs_review',
-                            'updated_at' => now(),
-                        ]);
+                        ->update($relationUpdates);
+
+                    $userUpdates = [
+                        'parent_marriage_id' => $marriageId,
+                        'child_order' => $childOrder,
+                        'updated_at' => now(),
+                    ];
+                    if (Schema::hasColumn('users', 'verification_status')) {
+                        $userUpdates['verification_status'] = 'needs_review';
+                    }
                     DB::table('users')
                         ->where('user_id', $relation->child_id)
-                        ->update([
-                            'parent_marriage_id' => $marriageId,
-                            'child_order' => $childOrder,
-                            'verification_status' => 'needs_review',
-                            'updated_at' => now(),
-                        ]);
+                        ->update($userUpdates);
                 }
             }
         });

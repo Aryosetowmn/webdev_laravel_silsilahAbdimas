@@ -72,7 +72,7 @@ class RepairFamilyTree extends Command
                         $this->displayValue($change['parent_id']),
                         $this->displayValue($change['marriage_id']),
                         $this->displayValue($change['marriage_order']),
-                        $this->displayValue($change['relationship_type']),
+                        $this->displayValue($change['is_biological']),
                         $this->displayValue($change['lineage_order']),
                         $this->displayValue($change['child_order']),
                         $change['reason'],

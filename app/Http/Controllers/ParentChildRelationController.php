@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\ParentChildRelationshipType;
 use App\Models\Marriage;
 use App\Models\ParentChildRelation;
 use App\Models\User;
@@ -48,14 +47,17 @@ class ParentChildRelationController extends Controller
             ]);
         }
 
-        if ($this->relationshipType($authorizationRelation) !== ParentChildRelationshipType::BIOLOGICAL) {
+        if (! $authorizationRelation->is_biological) {
             throw ValidationException::withMessages([
-                'relationship_type' => 'Hanya relasi biological yang dapat dipindahkan antar-pernikahan melalui CRUD keluarga biasa.',
+                'is_biological' => 'Hanya relasi biological yang dapat dipindahkan antar-pernikahan melalui CRUD keluarga biasa.',
             ]);
         }
 
         $validated = $request->validate([
             'marriage_id' => ['required', 'integer'],
+            'is_biological' => ['missing'],
+            'isBiological' => ['missing'],
+            'relationship_type' => ['missing'],
             'parent_id' => ['missing'],
             'child_id' => ['missing'],
             'child_order' => ['missing'],
@@ -138,12 +140,10 @@ class ParentChildRelationController extends Controller
             $relation->update([
                 'marriage_id' => $targetMarriageId,
                 'child_order' => $childOrder,
-                'verification_status' => 'unverified',
             ]);
             $child->update([
                 'parent_marriage_id' => $targetMarriageId,
                 'child_order' => $childOrder,
-                'verification_status' => 'unverified',
             ]);
 
             $report = $repair->applyForRoot($familyRootId);
@@ -170,19 +170,5 @@ class ParentChildRelationController extends Controller
     private function nullableInt($value): ?int
     {
         return $value === null ? null : (int) $value;
-    }
-
-    private function relationshipType(
-        ParentChildRelation $relation
-    ): ?ParentChildRelationshipType {
-        $relationshipType = $relation->relationship_type;
-
-        if ($relationshipType instanceof ParentChildRelationshipType) {
-            return $relationshipType;
-        }
-
-        return is_string($relationshipType)
-            ? ParentChildRelationshipType::tryFrom($relationshipType)
-            : null;
     }
 }

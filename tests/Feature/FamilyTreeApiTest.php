@@ -15,14 +15,14 @@ class FamilyTreeApiTest extends TestCase
     {
         $rootMember = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => '1',
+            'nit' => '1',
             'level' => 1,
             'full_name' => 'Fixture Root',
             'address' => 'Alamat Fixture Cabang A',
         ]);
         $rootSpouse = $this->createPersonFixture([
             'family_tree_id' => '1.0.1',
-            'legacy_family_tree_id' => null,
+            'nit' => null,
             'level' => 1,
             'is_family_member' => false,
             'full_name' => 'Fixture Root Spouse',
@@ -32,7 +32,7 @@ class FamilyTreeApiTest extends TestCase
 
         $firstChild = $this->createPersonFixture([
             'family_tree_id' => '1.1.1',
-            'legacy_family_tree_id' => '1.1',
+            'nit' => '1.1',
             'level' => 2,
             'full_name' => 'Fixture First Child',
             'address' => 'Alamat Fixture Cabang B',
@@ -47,7 +47,7 @@ class FamilyTreeApiTest extends TestCase
 
         $firstChildSpouse = $this->createPersonFixture([
             'family_tree_id' => '1.1.1.0.1',
-            'legacy_family_tree_id' => null,
+            'nit' => null,
             'level' => 2,
             'is_family_member' => false,
             'full_name' => 'Fixture Child Spouse',
@@ -57,7 +57,7 @@ class FamilyTreeApiTest extends TestCase
 
         $grandchild = $this->createPersonFixture([
             'family_tree_id' => '1.1.1.1.1',
-            'legacy_family_tree_id' => '1.1.1',
+            'nit' => '1.1.1',
             'level' => 3,
             'full_name' => 'Fixture Grandchild',
             'address' => 'Alamat Fixture Cabang B',
@@ -114,7 +114,7 @@ class FamilyTreeApiTest extends TestCase
                             'parent_id' => $rootMember->user_id,
                             'child_id' => $firstChild->user_id,
                             'marriage_id' => $rootMarriage->marriage_id,
-                            'relationship_type' => 'biological',
+                            'is_biological' => true,
                             'lineage_order' => 1,
                             'child_order' => 1,
                             'user_id' => $firstChild->user_id,
@@ -153,7 +153,7 @@ class FamilyTreeApiTest extends TestCase
                                     'parent_id' => $firstChild->user_id,
                                     'child_id' => $grandchild->user_id,
                                     'marriage_id' => $firstChildMarriage->marriage_id,
-                                    'relationship_type' => 'biological',
+                                    'is_biological' => true,
                                     'lineage_order' => 1,
                                     'child_order' => 1,
                                     'user_id' => $grandchild->user_id,
@@ -196,7 +196,7 @@ class FamilyTreeApiTest extends TestCase
     {
         $member = $this->createPersonFixture([
             'family_tree_id' => '9.1',
-            'legacy_family_tree_id' => '9.1',
+            'nit' => '9.1',
             'level' => 2,
             'full_name' => 'AHMAD CONTOH',
             'address' => 'Alamat Contoh',
@@ -238,7 +238,7 @@ class FamilyTreeApiTest extends TestCase
         $response->assertJsonPath('data.marriages.0.spouse.level', 2);
         $response->assertJsonPath('data.marriages.0.children.0.family_tree_id', '9.1.1.1');
         $response->assertJsonPath('data.marriages.0.children.0.nit', '9.1.1');
-        $response->assertJsonPath('data.marriages.0.children.0.relationship_type', 'biological');
+        $response->assertJsonPath('data.marriages.0.children.0.is_biological', true);
         $response->assertJsonPath('data.marriages.0.children.0.lineage_order', 1);
         $response->assertJsonPath('data.marriages.0.children.0.child_order', 1);
         $response->assertJsonPath('data.marriages.0.children.1.family_tree_id', '9.1.1.2');
@@ -260,13 +260,13 @@ class FamilyTreeApiTest extends TestCase
     {
         $canonicalMember = $this->createPersonFixture([
             'family_tree_id' => '3.4',
-            'legacy_family_tree_id' => '3.4',
+            'nit' => '3.4',
             'level' => 2,
             'full_name' => 'ANGGOTA INTI CABANG TIGA',
         ]);
         $coreSpouse = $this->createPersonFixture([
             'family_tree_id' => '6.9',
-            'legacy_family_tree_id' => '6.9',
+            'nit' => '6.9',
             'level' => 2,
             'full_name' => 'ANGGOTA INTI CABANG ENAM',
         ]);
@@ -277,7 +277,7 @@ class FamilyTreeApiTest extends TestCase
         ]);
         $child = $this->createPersonFixture([
             'family_tree_id' => '3.4.1.1',
-            'legacy_family_tree_id' => '3.4.1',
+            'nit' => '3.4.1',
             'level' => 3,
             'full_name' => 'ANAK BERSAMA',
         ]);
@@ -297,7 +297,7 @@ class FamilyTreeApiTest extends TestCase
         $childMarriage = $this->createMarriageFixture($child, $childSpouse, 1);
         $grandchild = $this->createPersonFixture([
             'family_tree_id' => '3.4.1.1.1.1',
-            'legacy_family_tree_id' => '3.4.1.1',
+            'nit' => '3.4.1.1',
             'level' => 4,
             'full_name' => 'CUCU BERSAMA',
         ]);
@@ -377,7 +377,7 @@ class FamilyTreeApiTest extends TestCase
     ) {
         return $this->createPersonFixture([
             'family_tree_id' => $familyTreeId,
-            'legacy_family_tree_id' => null,
+            'nit' => null,
             'level' => $level,
             'is_family_member' => false,
             'full_name' => $name,
@@ -390,7 +390,7 @@ class FamilyTreeApiTest extends TestCase
     {
         return $this->createPersonFixture([
             'family_tree_id' => $familyTreeId,
-            'legacy_family_tree_id' => $legacyId,
+            'nit' => $legacyId,
             'level' => 3,
             'full_name' => $name,
             'birth_year' => $birthYear,

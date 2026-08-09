@@ -80,18 +80,19 @@ class PrivateFamilyDatasetLocalTest extends TestCase
                     $stats['non_null_genders'] += $marriage['spouse']['gender'] === null ? 0 : 1;
                 }
                 if (array_key_exists('spouse_nit', $marriage)) {
-                    $this->assertSame('verified', $marriage['verification_status'] ?? null);
+                    $this->assertNotEmpty($marriage['spouse_nit']);
                 }
 
                 foreach ($marriage['children'] ?? [] as $child) {
                     $stats['relations']++;
-                    $this->assertSame('biological', $child['relationship_type'] ?? null);
+                    $this->assertTrue((bool) ($child['is_biological'] ?? false));
                     $walk($child);
                 }
             }
 
             foreach ($person['adopted_children'] ?? [] as $child) {
                 $stats['relations']++;
+                $this->assertFalse((bool) ($child['is_biological'] ?? true));
                 $walk($child);
             }
         };

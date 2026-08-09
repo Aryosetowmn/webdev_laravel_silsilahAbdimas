@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Enums\ParentChildRelationshipType;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -15,18 +14,16 @@ class ParentChildRelation extends Model
         'parent_id',
         'child_id',
         'marriage_id',
-        'relationship_type',
+        'is_biological',
         'lineage_order',
         'child_order',
-        'source_page',
-        'verification_status',
     ];
 
     protected $casts = [
         'parent_id' => 'integer',
         'child_id' => 'integer',
         'marriage_id' => 'integer',
-        'relationship_type' => ParentChildRelationshipType::class,
+        'is_biological' => 'boolean',
         'lineage_order' => 'integer',
         'child_order' => 'integer',
     ];

@@ -254,8 +254,6 @@ class MarriageRoleDomainTest extends TestCase
             'member_role' => MarriageRole::WIFE,
             'spouse_role' => MarriageRole::HUSBAND,
             'marriage_order' => 1,
-            'source' => 'domain_test',
-            'verification_status' => 'needs_review',
         ])->fresh('member');
 
         $projection = $roles->familyHeadProjection($marriage);
@@ -311,7 +309,7 @@ class MarriageRoleDomainTest extends TestCase
         return User::factory()->create([
             'gender' => $gender,
             'is_family_member' => $familyMember,
-            'legacy_family_tree_id' => $familyMember
+            'nit' => $familyMember
                 ? (string) fake()->unique()->numberBetween(1000000, 9999999)
                 : null,
         ]);
@@ -331,8 +329,6 @@ class MarriageRoleDomainTest extends TestCase
             'member_role' => $memberRole,
             'spouse_role' => $spouseRole,
             'marriage_order' => $order,
-            'source' => 'domain_test',
-            'verification_status' => 'verified',
         ]);
     }
 }

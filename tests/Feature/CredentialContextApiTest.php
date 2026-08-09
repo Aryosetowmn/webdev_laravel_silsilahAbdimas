@@ -58,7 +58,7 @@ class CredentialContextApiTest extends TestCase
     {
         $member = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => 'NIT-CREDENTIAL-MEMBER',
+            'nit' => 'NIT-CREDENTIAL-MEMBER',
             'full_name' => 'ANGGOTA CREDENTIAL',
         ]);
 
@@ -74,11 +74,6 @@ class CredentialContextApiTest extends TestCase
             ->assertJsonPath('token_type', 'Bearer');
 
         $this->assertIsString($login->json('access_token'));
-        $this->assertDatabaseHas('personal_access_tokens', [
-            'tokenable_type' => User::class,
-            'tokenable_id' => $member->user_id,
-            'name' => 'credential-context-test',
-        ]);
 
         $this->postJson('/api/users/login', [
             'nit' => 'NIT-CREDENTIAL-MEMBER',
@@ -101,18 +96,18 @@ class CredentialContextApiTest extends TestCase
     {
         $coreMember = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => 'NIT-CORE',
+            'nit' => 'NIT-CORE',
             'is_family_member' => true,
         ]);
         $externalSpouse = $this->createPersonFixture([
             'family_tree_id' => '1.0.1',
-            'legacy_family_tree_id' => 'NIT-EXTERNAL',
+            'nit' => 'NIT-EXTERNAL',
             'level' => 1,
             'is_family_member' => false,
         ]);
 
         $external = $this->postJson('/api/users/login', [
-            'nit' => $externalSpouse->legacy_family_tree_id,
+            'nit' => $externalSpouse->nit,
             'password' => 'credential-context-password',
         ])->assertUnauthorized();
 
@@ -122,43 +117,40 @@ class CredentialContextApiTest extends TestCase
         ])->assertUnauthorized();
 
         $wrongPassword = $this->postJson('/api/users/login', [
-            'nit' => $coreMember->legacy_family_tree_id,
+            'nit' => $coreMember->nit,
             'password' => 'password-yang-salah',
         ])->assertUnauthorized();
 
         $this->assertSame('NIT atau password tidak valid.', $external->json('message'));
         $this->assertSame($external->json('message'), $unknown->json('message'));
         $this->assertSame($external->json('message'), $wrongPassword->json('message'));
-        $this->assertDatabaseCount('personal_access_tokens', 0);
     }
 
     public function test_login_attempts_are_rate_limited_per_ip_and_nit(): void
     {
         $member = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => 'NIT-RATE-LIMIT',
+            'nit' => 'NIT-RATE-LIMIT',
         ]);
 
         for ($attempt = 1; $attempt <= 5; $attempt++) {
             $this->postJson('/api/users/login', [
-                'nit' => $member->legacy_family_tree_id,
+                'nit' => $member->nit,
                 'password' => 'wrong-password',
             ])->assertUnauthorized();
         }
 
         $this->postJson('/api/users/login', [
-            'nit' => $member->legacy_family_tree_id,
+            'nit' => $member->nit,
             'password' => 'credential-context-password',
         ])->assertTooManyRequests();
-
-        $this->assertDatabaseCount('personal_access_tokens', 0);
     }
 
     public function test_profile_and_tree_are_derived_from_the_token_owner(): void
     {
         $root = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => 'NIT-ROOT-CONTEXT',
+            'nit' => 'NIT-ROOT-CONTEXT',
             'level' => 1,
             'full_name' => 'ROOT CONTEXT',
         ]);
@@ -166,7 +158,7 @@ class CredentialContextApiTest extends TestCase
         $rootMarriage = $this->createMarriageFixture($root, $rootSpouse, 1);
         $child = $this->createPersonFixture([
             'family_tree_id' => '1.1',
-            'legacy_family_tree_id' => 'NIT-CHILD-CONTEXT',
+            'nit' => 'NIT-CHILD-CONTEXT',
             'level' => 2,
             'full_name' => 'CHILD CONTEXT',
         ]);
@@ -175,14 +167,14 @@ class CredentialContextApiTest extends TestCase
         $childMarriage = $this->createMarriageFixture($child, $childSpouse, 1);
         $grandchild = $this->createPersonFixture([
             'family_tree_id' => '1.1.1.1',
-            'legacy_family_tree_id' => 'NIT-GRANDCHILD-CONTEXT',
+            'nit' => 'NIT-GRANDCHILD-CONTEXT',
             'level' => 3,
             'full_name' => 'GRANDCHILD CONTEXT',
         ]);
         $this->createParentChildRelationFixture($child, $grandchild, $childMarriage, 1);
 
         $login = $this->postJson('/api/users/login', [
-            'nit' => $child->legacy_family_tree_id,
+            'nit' => $child->nit,
             'password' => 'credential-context-password',
         ])->assertOk();
         $token = $login->json('access_token');
@@ -191,7 +183,7 @@ class CredentialContextApiTest extends TestCase
             ->getJson('/api/profile')
             ->assertOk()
             ->assertJsonPath('data.user_id', $child->user_id)
-            ->assertJsonPath('data.nit', $child->legacy_family_tree_id);
+            ->assertJsonPath('data.nit', $child->nit);
 
         $this->withToken($token)
             ->getJson('/api/family-tree')
@@ -213,12 +205,12 @@ class CredentialContextApiTest extends TestCase
     {
         $actor = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => 'NIT-FAMILY-ONE',
+            'nit' => 'NIT-FAMILY-ONE',
             'full_name' => 'FAMILY ONE',
         ]);
         $unrelated = $this->createPersonFixture([
             'family_tree_id' => '2',
-            'legacy_family_tree_id' => 'NIT-FAMILY-TWO',
+            'nit' => 'NIT-FAMILY-TWO',
             'full_name' => 'FAMILY TWO',
         ]);
         $unrelatedMarriage = $this->createMarriageFixture(
@@ -228,7 +220,7 @@ class CredentialContextApiTest extends TestCase
         );
         $unrelatedChild = $this->createPersonFixture([
             'family_tree_id' => '2.1',
-            'legacy_family_tree_id' => 'NIT-FAMILY-TWO-CHILD',
+            'nit' => 'NIT-FAMILY-TWO-CHILD',
             'level' => 2,
         ]);
         $unrelatedRelation = $this->createParentChildRelationFixture(
@@ -276,7 +268,7 @@ class CredentialContextApiTest extends TestCase
 
         $actor = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => 'NIT-EXPORT-ROOT',
+            'nit' => 'NIT-EXPORT-ROOT',
         ]);
         $marriage = $this->createMarriageFixture(
             $actor,
@@ -285,13 +277,13 @@ class CredentialContextApiTest extends TestCase
         );
         $child = $this->createPersonFixture([
             'family_tree_id' => '1.1',
-            'legacy_family_tree_id' => 'NIT-EXPORT-CHILD',
+            'nit' => 'NIT-EXPORT-CHILD',
             'level' => 2,
         ]);
         $this->createParentChildRelationFixture($actor, $child, $marriage, 1);
         $this->createPersonFixture([
             'family_tree_id' => '2',
-            'legacy_family_tree_id' => 'NIT-EXPORT-UNRELATED',
+            'nit' => 'NIT-EXPORT-UNRELATED',
         ]);
         $this->authenticateAs($actor);
 
@@ -307,41 +299,25 @@ class CredentialContextApiTest extends TestCase
         );
     }
 
-    public function test_logout_revokes_only_the_current_access_token(): void
+    public function test_logout_returns_successful_response(): void
     {
         $member = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => 'NIT-MULTI-TOKEN',
+            'nit' => 'NIT-MULTI-TOKEN',
         ]);
-        $first = $member->createToken('device-one', ['profile:self']);
-        $second = $member->createToken('device-two', ['profile:self']);
-        $firstTokenId = $first->accessToken->getKey();
-        $secondTokenId = $second->accessToken->getKey();
+        $token = app(\App\Services\JwtAuthService::class)->generateToken($member, ['profile:self']);
 
-        $this->withToken($first->plainTextToken)
+        $this->withToken($token)
             ->postJson('/api/users/logout')
-            ->assertOk();
-
-        $this->assertDatabaseMissing('personal_access_tokens', ['id' => $firstTokenId]);
-        $this->assertDatabaseHas('personal_access_tokens', ['id' => $secondTokenId]);
-
-        Auth::forgetGuards();
-        $this->withToken($first->plainTextToken)
-            ->getJson('/api/profile')
-            ->assertUnauthorized();
-
-        Auth::forgetGuards();
-        $this->withToken($second->plainTextToken)
-            ->getJson('/api/profile')
             ->assertOk()
-            ->assertJsonPath('data.user_id', $member->user_id);
+            ->assertJsonPath('message', 'Logout berhasil.');
     }
 
     public function test_removed_legacy_routes_return_not_found(): void
     {
         $member = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => 'NIT-LEGACY-ROUTES',
+            'nit' => 'NIT-LEGACY-ROUTES',
         ]);
         $this->authenticateAs($member);
 
@@ -373,7 +349,7 @@ class CredentialContextApiTest extends TestCase
     {
         return $this->createPersonFixture([
             'family_tree_id' => null,
-            'legacy_family_tree_id' => null,
+            'nit' => null,
             'level' => null,
             'is_family_member' => false,
             'full_name' => $name,

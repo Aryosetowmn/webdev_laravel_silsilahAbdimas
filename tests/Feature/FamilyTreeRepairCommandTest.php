@@ -19,13 +19,13 @@ class FamilyTreeRepairCommandTest extends TestCase
     {
         $root = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => '1',
+            'nit' => '1',
             'level' => 1,
             'full_name' => 'Fixture Root',
         ]);
         $spouse = $this->createPersonFixture([
             'family_tree_id' => 'stale-spouse-id',
-            'legacy_family_tree_id' => null,
+            'nit' => null,
             'level' => 99,
             'is_family_member' => false,
             'full_name' => 'Fixture Root Spouse',
@@ -34,13 +34,13 @@ class FamilyTreeRepairCommandTest extends TestCase
 
         $laterChild = $this->createPersonFixture([
             'family_tree_id' => 'stale-child-a',
-            'legacy_family_tree_id' => '1.2',
+            'nit' => '1.2',
             'level' => 99,
             'full_name' => 'ANAK URUTAN LIMA',
         ]);
         $earlierChild = $this->createPersonFixture([
             'family_tree_id' => 'stale-child-b',
-            'legacy_family_tree_id' => '1.1',
+            'nit' => '1.1',
             'level' => 99,
             'full_name' => 'ANAK URUTAN TIGA',
         ]);
@@ -117,25 +117,25 @@ class FamilyTreeRepairCommandTest extends TestCase
     {
         $root = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => '1',
+            'nit' => '1',
             'level' => 1,
             'full_name' => 'ROOT',
         ]);
         $rootSpouse = $this->createPersonFixture([
             'family_tree_id' => 'stale-root-spouse',
-            'legacy_family_tree_id' => null,
+            'nit' => null,
             'is_family_member' => false,
         ]);
         $rootMarriage = $this->createMarriageFixture($root, $rootSpouse, 1);
 
         $firstParent = $this->createPersonFixture([
             'family_tree_id' => '1.1',
-            'legacy_family_tree_id' => '1.1',
+            'nit' => '1.1',
             'level' => 2,
         ]);
         $secondParent = $this->createPersonFixture([
             'family_tree_id' => '1.2',
-            'legacy_family_tree_id' => '1.2',
+            'nit' => '1.2',
             'level' => 2,
         ]);
         $this->createParentChildRelationFixture($root, $firstParent, $rootMarriage, 1);
@@ -143,12 +143,12 @@ class FamilyTreeRepairCommandTest extends TestCase
 
         $firstParentSpouse = $this->createPersonFixture([
             'family_tree_id' => 'stale-parent-spouse-1',
-            'legacy_family_tree_id' => null,
+            'nit' => null,
             'is_family_member' => false,
         ]);
         $secondParentSpouse = $this->createPersonFixture([
             'family_tree_id' => 'stale-parent-spouse-2',
-            'legacy_family_tree_id' => null,
+            'nit' => null,
             'is_family_member' => false,
         ]);
         $firstParentMarriage = $this->createMarriageFixture($firstParent, $firstParentSpouse, 1);
@@ -156,19 +156,18 @@ class FamilyTreeRepairCommandTest extends TestCase
 
         $firstCousin = $this->createPersonFixture([
             'family_tree_id' => '1.1.1.1',
-            'legacy_family_tree_id' => '1.1.1',
+            'nit' => '1.1.1',
             'level' => 3,
         ]);
         $secondCousin = $this->createPersonFixture([
             'family_tree_id' => '1.2.1.1',
-            'legacy_family_tree_id' => '1.2.1',
+            'nit' => '1.2.1',
             'level' => 3,
         ]);
         $this->createParentChildRelationFixture($firstParent, $firstCousin, $firstParentMarriage, 1);
         $this->createParentChildRelationFixture($secondParent, $secondCousin, $secondParentMarriage, 1);
 
         $cousinMarriage = $this->createMarriageFixture($firstCousin, $secondCousin, 1);
-        $cousinMarriage->update(['verification_status' => 'verified']);
 
         $this->artisan('family-tree:repair', ['--apply' => true, '--force' => true])
             ->assertSuccessful();
@@ -192,23 +191,19 @@ class FamilyTreeRepairCommandTest extends TestCase
     {
         $first = $this->createPersonFixture([
             'family_tree_id' => '9',
-            'legacy_family_tree_id' => '9',
+            'nit' => '9',
             'level' => 2,
-            'source' => 'testing',
         ]);
         $second = $this->createPersonFixture([
             'family_tree_id' => '10',
-            'legacy_family_tree_id' => '10',
+            'nit' => '10',
             'level' => 2,
         ]);
         $firstMarriage = $this->createMarriageFixture($first, $second, 1);
         $secondMarriage = $this->createMarriageFixture($second, $first, 1);
-        $firstMarriage->update(['verification_status' => 'verified']);
-        $secondMarriage->update(['verification_status' => 'verified']);
 
         $this->artisan('family-tree:repair', ['--apply' => true, '--force' => true])
             ->expectsOutputToContain('Duplicate or inverse marriage pair')
-            ->expectsOutputToContain('Testing user')
             ->assertFailed();
 
         $this->assertDatabaseHas('users', [
@@ -219,27 +214,26 @@ class FamilyTreeRepairCommandTest extends TestCase
 
     public function test_repair_blocks_a_persisted_sibling_marriage(): void
     {
-        $root = $this->createPersonFixture(['family_tree_id' => '1', 'legacy_family_tree_id' => '1']);
+        $root = $this->createPersonFixture(['family_tree_id' => '1', 'nit' => '1']);
         $externalSpouse = $this->createPersonFixture([
             'family_tree_id' => 'stale-external',
-            'legacy_family_tree_id' => null,
+            'nit' => null,
             'is_family_member' => false,
         ]);
         $rootMarriage = $this->createMarriageFixture($root, $externalSpouse, 1);
         $firstChild = $this->createPersonFixture([
             'family_tree_id' => '1.1',
-            'legacy_family_tree_id' => '1.1',
+            'nit' => '1.1',
             'level' => 2,
         ]);
         $secondChild = $this->createPersonFixture([
             'family_tree_id' => '1.2',
-            'legacy_family_tree_id' => '1.2',
+            'nit' => '1.2',
             'level' => 2,
         ]);
         $this->createParentChildRelationFixture($root, $firstChild, $rootMarriage, 1);
         $this->createParentChildRelationFixture($root, $secondChild, $rootMarriage, 2);
         $invalidMarriage = $this->createMarriageFixture($firstChild, $secondChild, 1);
-        $invalidMarriage->update(['verification_status' => 'verified']);
 
         $this->artisan('family-tree:repair', ['--apply' => true, '--force' => true])
             ->expectsOutputToContain('member and spouse are siblings')
@@ -250,20 +244,20 @@ class FamilyTreeRepairCommandTest extends TestCase
     {
         $parent = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => '1',
+            'nit' => '1',
         ]);
         $marriage = $this->createMarriageFixture(
             $parent,
             $this->createPersonFixture([
                 'family_tree_id' => '1.0.1',
-                'legacy_family_tree_id' => null,
+                'nit' => null,
                 'is_family_member' => false,
             ]),
             1
         );
         $child = $this->createPersonFixture([
             'family_tree_id' => 'stale-child-id',
-            'legacy_family_tree_id' => '1.1',
+            'nit' => '1.1',
             'level' => 2,
         ]);
         $relation = $this->createParentChildRelationFixture(
@@ -280,7 +274,7 @@ class FamilyTreeRepairCommandTest extends TestCase
             "NIT-lineage mismatch in relation {$relation->id}: NIT implies 1, relation stores 2.",
             $report['errors']
         );
-        $this->assertSame('1.1', $child->fresh()->legacy_family_tree_id);
+        $this->assertSame('1.1', $child->fresh()->nit);
         $this->assertSame('stale-child-id', $child->fresh()->family_tree_id);
     }
 
@@ -288,12 +282,12 @@ class FamilyTreeRepairCommandTest extends TestCase
     {
         $member = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => '1',
+            'nit' => '1',
             'gender' => null,
         ]);
         $spouse = $this->createPersonFixture([
             'family_tree_id' => '1.0.1',
-            'legacy_family_tree_id' => null,
+            'nit' => null,
             'is_family_member' => false,
             'gender' => null,
         ]);
@@ -317,18 +311,18 @@ class FamilyTreeRepairCommandTest extends TestCase
     {
         $wife = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => '1',
+            'nit' => '1',
             'gender' => PersonGender::FEMALE->value,
         ]);
         $firstHusband = $this->createPersonFixture([
             'family_tree_id' => '1.0.1',
-            'legacy_family_tree_id' => null,
+            'nit' => null,
             'is_family_member' => false,
             'gender' => PersonGender::MALE->value,
         ]);
         $secondHusband = $this->createPersonFixture([
             'family_tree_id' => '2',
-            'legacy_family_tree_id' => null,
+            'nit' => null,
             'is_family_member' => false,
             'gender' => PersonGender::MALE->value,
         ]);
@@ -337,13 +331,11 @@ class FamilyTreeRepairCommandTest extends TestCase
         $firstMarriage->forceFill([
             'member_role' => MarriageRole::WIFE->value,
             'spouse_role' => MarriageRole::HUSBAND->value,
-            'verification_status' => 'verified',
         ])->save();
         $secondMarriage = $this->createMarriageFixture($secondHusband, $wife, 1);
         $secondMarriage->forceFill([
             'member_role' => MarriageRole::HUSBAND->value,
             'spouse_role' => MarriageRole::WIFE->value,
-            'verification_status' => 'verified',
         ])->save();
 
         $report = app(FamilyTreeRepairService::class)->analyze();
@@ -367,12 +359,12 @@ class FamilyTreeRepairCommandTest extends TestCase
     {
         $member = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => '1',
+            'nit' => '1',
             'gender' => PersonGender::MALE->value,
         ]);
         $spouse = $this->createPersonFixture([
             'family_tree_id' => '1.0.1',
-            'legacy_family_tree_id' => null,
+            'nit' => null,
             'is_family_member' => false,
             'gender' => null,
         ]);
@@ -410,18 +402,17 @@ class FamilyTreeRepairCommandTest extends TestCase
     {
         $root = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => '1',
+            'nit' => '1',
             'level' => 1,
             'is_family_member' => true,
         ]);
         $spouse = $this->createPersonFixture([
             'family_tree_id' => '1.0.1',
-            'legacy_family_tree_id' => '1.0.1',
+            'nit' => '1.0.1',
             'level' => 2,
             'is_family_member' => true, // Flagged as family member but used only as a spouse
         ]);
         $marriage = $this->createMarriageFixture($root, $spouse, 1);
-        $marriage->forceFill(['verification_status' => 'verified'])->save();
 
         $report = app(FamilyTreeRepairService::class)->applyForRoot($root->user_id);
 
@@ -433,19 +424,18 @@ class FamilyTreeRepairCommandTest extends TestCase
     {
         $root = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => '1',
+            'nit' => '1',
             'level' => 1,
             'is_family_member' => true,
         ]);
         $orphanUser = $this->createPersonFixture([
             'family_tree_id' => '1.0.1',
-            'legacy_family_tree_id' => '1.0.1',
+            'nit' => '1.0.1',
             'parent_id' => $root->user_id, // Legacy parent_id set on user table
             'level' => 2,
             'is_family_member' => true, // Orphan user without parent_child_relations row
         ]);
         $marriage = $this->createMarriageFixture($root, $orphanUser, 1);
-        $marriage->forceFill(['verification_status' => 'verified'])->save();
 
         $report = app(FamilyTreeRepairService::class)->applyForRoot($root->user_id);
 

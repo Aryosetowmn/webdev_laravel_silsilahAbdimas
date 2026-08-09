@@ -135,8 +135,6 @@ class MarriageController extends Controller
                         'gender' => $spouseData['gender'] ?? null,
                         'address' => $spouseData['address'] ?? null,
                         'birth_year' => $spouseData['birth_year'] ?? null,
-                        'source' => 'user_input',
-                        'verification_status' => 'unverified',
                     ]);
 
                     try {
@@ -162,8 +160,6 @@ class MarriageController extends Controller
                     'spouse_role' => $spouseRole,
                     'status' => $validated['status'] ?? 'married',
                     'marriage_order' => $order,
-                    'source' => 'user_input',
-                    'verification_status' => 'unverified',
                 ]);
             }, 3);
         } catch (DomainException $exception) {
@@ -283,8 +279,6 @@ class MarriageController extends Controller
                         $marriage->update([
                             'member_role' => $requestedMemberRole,
                             'spouse_role' => $requestedSpouseRole,
-                            'source' => 'user_input',
-                            'verification_status' => 'unverified',
                         ]);
                         $isRoleClassified = true;
                     }
@@ -333,10 +327,7 @@ class MarriageController extends Controller
                             }
                         }
 
-                        $currentSpouse->update(array_merge($spouseData, [
-                            'source' => 'user_input',
-                            'verification_status' => 'unverified',
-                        ]));
+                        $currentSpouse->update($spouseData);
 
                         if ($isRoleClassified) {
                             $this->roles->assertClassification(
@@ -368,13 +359,9 @@ class MarriageController extends Controller
                             'gender' => $spouseData['gender'] ?? null,
                             'address' => $spouseData['address'] ?? null,
                             'birth_year' => $spouseData['birth_year'] ?? null,
-                            'source' => 'user_input',
-                            'verification_status' => 'unverified',
                         ]);
                         $marriage->update([
                             'spouse_id' => $spouse->user_id,
-                            'source' => 'user_input',
-                            'verification_status' => 'unverified',
                         ]);
 
                         try {
@@ -447,7 +434,6 @@ class MarriageController extends Controller
             $marriage->delete();
             if ($spouse && ! $spouse->is_family_member && ! $this->personIsStructurallyReferenced($spouse)) {
                 $avatar = $spouse->avatar;
-                $spouse->tokens()->delete();
                 $spouse->delete();
             }
 
@@ -549,9 +535,6 @@ class MarriageController extends Controller
                 ->map(fn (ParentChildRelation $relation) => $this->people
                     ->presentFlattenedChildRelation($relation))
                 ->all(),
-            'source' => $marriage->source,
-            'source_page' => $marriage->source_page,
-            'verification_status' => $marriage->verification_status,
         ];
     }
 

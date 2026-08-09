@@ -18,7 +18,7 @@ class UserFactory extends Factory
     {
         return [
             'family_tree_id' => (string) fake()->unique()->numberBetween(100000, 999999),
-            'legacy_family_tree_id' => (string) fake()->unique()->numberBetween(100000, 999999),
+            'nit' => (string) fake()->unique()->numberBetween(100000, 999999),
             'parent_id' => null,
             'parent_marriage_id' => null,
             'child_order' => null,
@@ -28,10 +28,6 @@ class UserFactory extends Factory
             'address' => fake()->optional()->address(),
             'birth_year' => (string) fake()->numberBetween(1900, 2022),
             'avatar' => null,
-            'source_page' => null,
-            'source_notes' => null,
-            'source' => 'factory',
-            'verification_status' => 'unverified',
         ];
     }
 }

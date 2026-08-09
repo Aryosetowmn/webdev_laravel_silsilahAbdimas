@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Enums\ParentChildRelationshipType;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Support\BuildsFamilyTreeFixtures;
 use Tests\TestCase;
@@ -16,13 +15,13 @@ class FamilyAdoptionApiTest extends TestCase
     {
         $parent = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => '1',
+            'nit' => '1',
             'full_name' => 'Parent Adoption',
         ]);
         $this->authenticateAs($parent);
 
         $response = $this->postJson('/api/family-members/'.$parent->user_id.'/children', [
-            'relationship_type' => 'adopted',
+            'is_biological' => false,
             'full_name' => 'Anak Adopsi Personal',
             'address' => null,
             'birth_year' => null,
@@ -30,7 +29,7 @@ class FamilyAdoptionApiTest extends TestCase
             ->assertCreated()
             ->assertJsonPath('data.parent_id', $parent->user_id)
             ->assertJsonPath('data.marriage_id', null)
-            ->assertJsonPath('data.relationship_type', 'adopted')
+            ->assertJsonPath('data.is_biological', false)
             ->assertJsonPath('data.lineage_order', 1)
             ->assertJsonPath('data.child_order', null)
             ->assertJsonPath('data.nit', '1.1')
@@ -45,13 +44,13 @@ class FamilyAdoptionApiTest extends TestCase
             'parent_id' => $parent->user_id,
             'child_id' => $childId,
             'marriage_id' => null,
-            'relationship_type' => 'adopted',
+            'is_biological' => false,
             'lineage_order' => 1,
             'child_order' => null,
         ]);
         $this->assertDatabaseHas('users', [
             'user_id' => $childId,
-            'legacy_family_tree_id' => '1.1',
+            'nit' => '1.1',
             'family_tree_id' => '1.a.1',
             'parent_id' => $parent->user_id,
             'parent_marriage_id' => null,
@@ -62,14 +61,14 @@ class FamilyAdoptionApiTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.nit', '1')
             ->assertJsonPath('data.adopted_children.0.relation_id', $relationId)
-            ->assertJsonPath('data.adopted_children.0.relationship_type', 'adopted')
+            ->assertJsonPath('data.adopted_children.0.is_biological', false)
             ->assertJsonPath('data.adopted_children.0.family_tree_id', '1.a.1')
             ->assertJsonPath('data.adopted_children.0.adopted_children', []);
 
         $this->getJson('/api/family-members/'.$childId)
             ->assertOk()
             ->assertJsonPath('data.parent_relation.relation_id', $relationId)
-            ->assertJsonPath('data.parent_relation.relationship_type', 'adopted')
+            ->assertJsonPath('data.parent_relation.is_biological', false)
             ->assertJsonPath('data.parent_relation.marriage_id', null);
     }
 
@@ -77,12 +76,12 @@ class FamilyAdoptionApiTest extends TestCase
     {
         $parent = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => '1',
+            'nit' => '1',
         ]);
         $this->authenticateAs($parent);
 
         $childResponse = $this->postJson('/api/family-members/'.$parent->user_id.'/children', [
-            'relationship_type' => 'adopted',
+            'is_biological' => false,
             'full_name' => 'Adopted Before Marriage',
         ])->assertCreated();
 
@@ -98,13 +97,13 @@ class FamilyAdoptionApiTest extends TestCase
         $this->assertDatabaseHas('parent_child_relations', [
             'id' => $relationId,
             'marriage_id' => null,
-            'relationship_type' => 'adopted',
+            'is_biological' => false,
             'lineage_order' => 1,
             'child_order' => null,
         ]);
         $this->assertDatabaseHas('users', [
             'user_id' => $childResponse->json('data.user_id'),
-            'legacy_family_tree_id' => $childNit,
+            'nit' => $childNit,
             'family_tree_id' => $childFamilyTreeId,
             'parent_marriage_id' => null,
             'child_order' => null,
@@ -114,14 +113,14 @@ class FamilyAdoptionApiTest extends TestCase
             'marriage_id' => $marriageResponse->json('data.marriage_id'),
         ])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors('relationship_type');
+            ->assertJsonValidationErrors('is_biological');
     }
 
     public function test_adopted_child_can_be_explicitly_linked_to_a_marriage(): void
     {
         $parent = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => '1',
+            'nit' => '1',
         ]);
         $marriage = $this->createMarriageFixture(
             $parent,
@@ -131,13 +130,13 @@ class FamilyAdoptionApiTest extends TestCase
         $this->authenticateAs($parent);
 
         $response = $this->postJson('/api/family-members/'.$parent->user_id.'/children', [
-            'relationship_type' => 'adopted',
+            'is_biological' => false,
             'marriage_id' => $marriage->marriage_id,
             'full_name' => 'Anak Adopsi Couple',
         ])
             ->assertCreated()
             ->assertJsonPath('data.marriage_id', $marriage->marriage_id)
-            ->assertJsonPath('data.relationship_type', 'adopted')
+            ->assertJsonPath('data.is_biological', false)
             ->assertJsonPath('data.lineage_order', 1)
             ->assertJsonPath('data.child_order', 1)
             ->assertJsonPath('data.nit', '1.1')
@@ -146,7 +145,7 @@ class FamilyAdoptionApiTest extends TestCase
         $this->getJson('/api/family-tree')
             ->assertOk()
             ->assertJsonPath('data.marriages.0.children.0.user_id', $response->json('data.user_id'))
-            ->assertJsonPath('data.marriages.0.children.0.relationship_type', 'adopted')
+            ->assertJsonPath('data.marriages.0.children.0.is_biological', false)
             ->assertJsonPath('data.adopted_children', []);
     }
 
@@ -154,12 +153,12 @@ class FamilyAdoptionApiTest extends TestCase
     {
         $parent = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => '1',
+            'nit' => '1',
         ]);
         $marriage = $this->createMarriageFixture($parent, $this->externalSpouse('Pasangan'), 1);
         $biological = $this->createPersonFixture([
             'family_tree_id' => '1.1.1',
-            'legacy_family_tree_id' => '1.1',
+            'nit' => '1.1',
             'level' => 2,
         ]);
         $this->createParentChildRelationFixture(
@@ -167,12 +166,12 @@ class FamilyAdoptionApiTest extends TestCase
             $biological,
             $marriage,
             1,
-            ParentChildRelationshipType::BIOLOGICAL,
+            true,
             1
         );
         $adopted = $this->createPersonFixture([
             'family_tree_id' => '1.a.4',
-            'legacy_family_tree_id' => '1.4',
+            'nit' => '1.4',
             'level' => 2,
         ]);
         $this->createParentChildRelationFixture(
@@ -180,13 +179,13 @@ class FamilyAdoptionApiTest extends TestCase
             $adopted,
             null,
             null,
-            ParentChildRelationshipType::ADOPTED,
+            false,
             4
         );
         $this->authenticateAs($parent);
 
         $this->postJson('/api/family-members/'.$parent->user_id.'/children', [
-            'relationship_type' => 'adopted',
+            'is_biological' => false,
             'full_name' => 'Lineage Lima',
         ])
             ->assertCreated()
@@ -199,7 +198,7 @@ class FamilyAdoptionApiTest extends TestCase
     {
         return $this->createPersonFixture([
             'family_tree_id' => null,
-            'legacy_family_tree_id' => null,
+            'nit' => null,
             'level' => null,
             'is_family_member' => false,
             'full_name' => $name,

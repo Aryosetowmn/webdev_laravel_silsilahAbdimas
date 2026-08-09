@@ -1,7 +1,6 @@
 {
   "schema_version": 3,
   "source": "pdf_private_seed",
-  "verification_status": "needs_review",
   "roots": [
     {
       "family_tree_id": "9",
@@ -13,7 +12,7 @@
       "source_page": "example",
       "adopted_children": [
         {
-          "relationship_type": "adopted",
+          "is_biological": false,
           "lineage_order": 2,
           "nit": "NIT-SYNTHETIC-ADOPTED",
           "full_name": "Synthetic Adopted Child",
@@ -40,18 +39,10 @@
           },
           "children": [
             {
-              "relationship_type": "biological",
+              "is_biological": true,
               "lineage_order": 1,
               "child_order": 1,
               "nit": "NIT-SYNTHETIC-CHILD",
-              "nit_aliases": [
-                {
-                  "nit": "NIT-SYNTHETIC-CHILD-ALIAS",
-                  "source_page": "example-alias",
-                  "source_notes": "Orang yang sama tercetak pada jalur sumber lain.",
-                  "verification_status": "verified"
-                }
-              ],
               "full_name": "Synthetic Child",
               "gender": "male",
               "address": null,
@@ -64,7 +55,6 @@
                   "member_role": "husband",
                   "spouse_role": "wife",
                   "source_page": "example-cross-branch",
-                  "verification_status": "verified",
                   "spouse_nit": "NIT-SYNTHETIC-SECOND-CHILD",
                   "children": []
                 }
@@ -98,7 +88,7 @@
           },
           "children": [
             {
-              "relationship_type": "biological",
+              "is_biological": true,
               "lineage_order": 1,
               "child_order": 1,
               "nit": "NIT-SYNTHETIC-SECOND-CHILD",

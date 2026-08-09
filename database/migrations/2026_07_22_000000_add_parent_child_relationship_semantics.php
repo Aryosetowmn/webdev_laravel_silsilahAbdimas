@@ -150,21 +150,22 @@ return new class extends Migration
 
     private function backfillLineageOrders(): void
     {
+        $nitColumn = Schema::hasColumn('users', 'nit') ? 'nit' : (Schema::hasColumn('users', 'legacy_family_tree_id') ? 'legacy_family_tree_id' : null);
         if (
             ! Schema::hasTable('users')
-            || ! Schema::hasColumn('users', 'legacy_family_tree_id')
+            || ! $nitColumn
             || ! Schema::hasColumn('parent_child_relations', 'lineage_order')
         ) {
             return;
         }
 
-        DB::transaction(function (): void {
+        DB::transaction(function () use ($nitColumn): void {
             $nitsByUserId = DB::table('users')
-                ->select(['user_id', 'legacy_family_tree_id'])
+                ->select(['user_id', $nitColumn])
                 ->get()
                 ->mapWithKeys(fn ($user) => [
                     (int) $user->user_id => $this->nullableString(
-                        $user->legacy_family_tree_id
+                        $user->{$nitColumn}
                     ),
                 ]);
             $relations = DB::table('parent_child_relations as relations')
@@ -394,7 +395,41 @@ return new class extends Migration
 
     private function assertValidKnownRelationshipRows(): void
     {
-        $allowedTypes = \App\Enums\ParentChildRelationshipType::values();
+        if (! Schema::hasColumn('parent_child_relations', 'relationship_type')) {
+            if (! Schema::hasColumn('parent_child_relations', 'is_biological')) {
+                return;
+            }
+
+            $biologicalWithoutMarriageExists = DB::table('parent_child_relations')
+                ->where('is_biological', true)
+                ->where(function ($query) {
+                    $query->whereNull('marriage_id')
+                        ->orWhereNull('child_order');
+                })
+                ->exists();
+            $inconsistentAdoptionContextExists = DB::table('parent_child_relations')
+                ->where('is_biological', false)
+                ->where(function ($query) {
+                    $query->where(function ($query) {
+                        $query->whereNull('marriage_id')
+                            ->whereNotNull('child_order');
+                    })->orWhere(function ($query) {
+                        $query->whereNotNull('marriage_id')
+                            ->whereNull('child_order');
+                    });
+                })
+                ->exists();
+
+            if ($biologicalWithoutMarriageExists || $inconsistentAdoptionContextExists) {
+                throw new \RuntimeException(
+                    'Known parent-child relationship rows violate the supported relationship invariants.'
+                );
+            }
+
+            return;
+        }
+
+        $allowedTypes = ['biological', 'adopted'];
         $invalidTypeExists = DB::table('parent_child_relations')
             ->whereNotNull('relationship_type')
             ->distinct()
@@ -403,20 +438,14 @@ return new class extends Migration
                 fn ($type) => ! in_array((string) $type, $allowedTypes, true)
             );
         $biologicalWithoutMarriageExists = DB::table('parent_child_relations')
-            ->where(
-                'relationship_type',
-                \App\Enums\ParentChildRelationshipType::BIOLOGICAL->value
-            )
+            ->where('relationship_type', 'biological')
             ->where(function ($query) {
                 $query->whereNull('marriage_id')
                     ->orWhereNull('child_order');
             })
             ->exists();
         $inconsistentAdoptionContextExists = DB::table('parent_child_relations')
-            ->where(
-                'relationship_type',
-                \App\Enums\ParentChildRelationshipType::ADOPTED->value
-            )
+            ->where('relationship_type', 'adopted')
             ->where(function ($query) {
                 $query->where(function ($query) {
                     $query->whereNull('marriage_id')

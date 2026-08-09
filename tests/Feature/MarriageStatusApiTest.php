@@ -19,7 +19,7 @@ class MarriageStatusApiTest extends TestCase
     {
         $member = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => '1',
+            'nit' => '1',
             'gender' => 'male',
         ]);
         $this->authenticateAs($member);
@@ -41,12 +41,12 @@ class MarriageStatusApiTest extends TestCase
     {
         $member = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => '1',
+            'nit' => '1',
             'gender' => 'male',
         ]);
         $spouse = $this->createPersonFixture([
             'family_tree_id' => '1.0.1',
-            'legacy_family_tree_id' => '1.0.1',
+            'nit' => '1.0.1',
             'gender' => 'female',
             'is_family_member' => false,
         ]);
@@ -69,12 +69,12 @@ class MarriageStatusApiTest extends TestCase
     {
         $member = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => '1',
+            'nit' => '1',
             'gender' => 'female',
         ]);
         $spouse = $this->createPersonFixture([
             'family_tree_id' => '1.0.1',
-            'legacy_family_tree_id' => '1.0.1',
+            'nit' => '1.0.1',
             'gender' => 'male',
             'is_family_member' => false,
         ]);

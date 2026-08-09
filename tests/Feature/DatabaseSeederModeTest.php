@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Enums\ParentChildRelationshipType;
 use App\Models\Marriage;
 use App\Models\ParentChildRelation;
 use App\Models\User;
@@ -26,8 +25,8 @@ class DatabaseSeederModeTest extends TestCase
         $this->seed(DatabaseSeeder::class);
         $this->seed(DatabaseSeeder::class);
 
-        $root = User::where('legacy_family_tree_id', 'DEMO-ROOT-1')->firstOrFail();
-        $child = User::where('legacy_family_tree_id', 'DEMO-CHILD-1')->firstOrFail();
+        $root = User::where('nit', 'DEMO-ROOT-1')->firstOrFail();
+        $child = User::where('nit', 'DEMO-CHILD-1')->firstOrFail();
         $marriage = Marriage::where('member_id', $root->user_id)
             ->where('marriage_order', 1)
             ->firstOrFail();
@@ -36,9 +35,9 @@ class DatabaseSeederModeTest extends TestCase
             ->firstOrFail();
         $spouse = $marriage->spouse()->firstOrFail();
 
-        $adoptedBeforeMarriage = User::where('legacy_family_tree_id', 'DEMO-ADOPTED-1')->firstOrFail();
-        $adoptedDescendant = User::where('legacy_family_tree_id', 'DEMO-ADOPTED-DESCENDANT-1')->firstOrFail();
-        $coupleAdopted = User::where('legacy_family_tree_id', 'DEMO-COUPLE-ADOPTED-1')->firstOrFail();
+        $adoptedBeforeMarriage = User::where('nit', 'DEMO-ADOPTED-1')->firstOrFail();
+        $adoptedDescendant = User::where('nit', 'DEMO-ADOPTED-DESCENDANT-1')->firstOrFail();
+        $coupleAdopted = User::where('nit', 'DEMO-COUPLE-ADOPTED-1')->firstOrFail();
         $adoptedMarriage = Marriage::where('member_id', $adoptedBeforeMarriage->user_id)
             ->where('marriage_order', 1)
             ->firstOrFail();
@@ -49,7 +48,6 @@ class DatabaseSeederModeTest extends TestCase
         $this->assertDatabaseCount('users', 9);
         $this->assertDatabaseCount('marriages', 4);
         $this->assertDatabaseCount('parent_child_relations', 4);
-        $this->assertDatabaseCount('personal_access_tokens', 0);
 
         $this->assertSame('9000', $root->family_tree_id);
         $this->assertTrue($root->is_family_member);
@@ -57,7 +55,7 @@ class DatabaseSeederModeTest extends TestCase
         $this->assertTrue($child->is_family_member);
         $this->assertSame('9000.0.1', $spouse->family_tree_id);
         $this->assertFalse($spouse->is_family_member);
-        $this->assertNull($spouse->legacy_family_tree_id);
+        $this->assertNull($spouse->nit);
         $this->assertSame('9000.a.2', $adoptedBeforeMarriage->family_tree_id);
         $this->assertSame('9000.1.2', $coupleAdopted->family_tree_id);
 
@@ -106,7 +104,7 @@ class DatabaseSeederModeTest extends TestCase
             'child_id' => $child->user_id,
             'marriage_id' => $marriage->marriage_id,
             'child_order' => 1,
-            'relationship_type' => ParentChildRelationshipType::BIOLOGICAL->value,
+            'is_biological' => true,
             'lineage_order' => 1,
         ]);
         $this->assertDatabaseHas('parent_child_relations', [
@@ -114,12 +112,11 @@ class DatabaseSeederModeTest extends TestCase
             'child_id' => $adoptedBeforeMarriage->user_id,
             'marriage_id' => null,
             'child_order' => null,
-            'relationship_type' => ParentChildRelationshipType::ADOPTED->value,
+            'is_biological' => false,
             'lineage_order' => 2,
         ]);
-        $this->assertSame(
-            ParentChildRelationshipType::ADOPTED,
-            ParentChildRelation::where('child_id', $coupleAdopted->user_id)->firstOrFail()->relationship_type
+        $this->assertFalse(
+            (bool) ParentChildRelation::where('child_id', $coupleAdopted->user_id)->firstOrFail()->is_biological
         );
 
         $this->postJson('/api/users/login', [
@@ -128,11 +125,6 @@ class DatabaseSeederModeTest extends TestCase
         ])
             ->assertOk()
             ->assertJsonPath('data.authenticated_member.user_id', $root->user_id);
-
-        $this->assertDatabaseHas('personal_access_tokens', [
-            'tokenable_type' => User::class,
-            'tokenable_id' => $root->user_id,
-        ]);
     }
 
     public function test_none_mode_intentionally_leaves_the_database_empty(): void
@@ -142,7 +134,6 @@ class DatabaseSeederModeTest extends TestCase
         $this->seed(DatabaseSeeder::class);
 
         $this->assertDatabaseCount('users', 0);
-        $this->assertDatabaseCount('personal_access_tokens', 0);
     }
 
     public function test_invalid_seed_mode_fails_instead_of_silently_selecting_a_dataset(): void

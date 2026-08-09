@@ -17,7 +17,7 @@ class PersonGenderApiTest extends TestCase
     {
         $root = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => '1',
+            'nit' => '1',
             'level' => 1,
             'full_name' => 'ROOT GENDER',
         ]);
@@ -30,8 +30,6 @@ class PersonGenderApiTest extends TestCase
         $this->assertDatabaseHas('users', [
             'user_id' => $root->user_id,
             'gender' => 'male',
-            'source' => 'user_input',
-            'verification_status' => 'unverified',
         ]);
 
         $this->patchJson('/api/profile', ['gender' => 'unknown'])
@@ -40,7 +38,7 @@ class PersonGenderApiTest extends TestCase
 
         $spouse = $this->createPersonFixture([
             'family_tree_id' => '1.0.1',
-            'legacy_family_tree_id' => null,
+            'nit' => null,
             'level' => 1,
             'is_family_member' => false,
             'full_name' => 'PASANGAN ROOT GENDER',
@@ -49,7 +47,7 @@ class PersonGenderApiTest extends TestCase
         $marriage = $this->createMarriageFixture($root, $spouse, 1);
 
         $childResponse = $this->postJson('/api/family-members/'.$root->user_id.'/children', [
-            'relationship_type' => 'biological',
+            'is_biological' => true,
             'marriage_id' => $marriage->marriage_id,
             'full_name' => 'ANAK GENDER',
             'gender' => 'female',
@@ -75,8 +73,8 @@ class PersonGenderApiTest extends TestCase
             function ($export) use ($root, $childId): bool {
                 $rowsByUserTreeId = collect($export->array())->keyBy(0);
 
-                return $rowsByUserTreeId->get('1')[9] === 'male'
-                    && $rowsByUserTreeId->get('1.1.1')[9] === null
+                return $rowsByUserTreeId->get('1')[6] === 'male'
+                    && $rowsByUserTreeId->get('1.1.1')[6] === null
                     && $root->user_id !== $childId;
             }
         );
@@ -86,17 +84,15 @@ class PersonGenderApiTest extends TestCase
     {
         $root = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => '1',
+            'nit' => '1',
             'level' => 1,
             'full_name' => 'ROOT ORIGINAL',
             'gender' => 'male',
             'address' => 'Alamat lama',
-            'source' => 'pdf',
-            'verification_status' => 'verified',
         ]);
         $wife = $this->createPersonFixture([
             'family_tree_id' => '1.0.1',
-            'legacy_family_tree_id' => null,
+            'nit' => null,
             'level' => 1,
             'is_family_member' => false,
             'full_name' => 'ISTRI ROOT',
@@ -122,8 +118,6 @@ class PersonGenderApiTest extends TestCase
             'full_name' => 'ROOT ORIGINAL',
             'gender' => 'male',
             'address' => 'Alamat lama',
-            'source' => 'pdf',
-            'verification_status' => 'verified',
         ]);
 
         $this->patchJson('/api/profile', [
@@ -138,8 +132,6 @@ class PersonGenderApiTest extends TestCase
             'user_id' => $root->user_id,
             'gender' => null,
             'address' => 'Alamat setelah gender dikosongkan',
-            'source' => 'user_input',
-            'verification_status' => 'unverified',
         ]);
     }
 
@@ -147,14 +139,14 @@ class PersonGenderApiTest extends TestCase
     {
         $root = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => '1',
+            'nit' => '1',
             'level' => 1,
             'full_name' => 'ROOT FAMILY',
             'gender' => 'male',
         ]);
         $rootSpouse = $this->createPersonFixture([
             'family_tree_id' => '1.0.1',
-            'legacy_family_tree_id' => null,
+            'nit' => null,
             'level' => 1,
             'is_family_member' => false,
             'full_name' => 'PASANGAN ROOT FAMILY',
@@ -164,7 +156,7 @@ class PersonGenderApiTest extends TestCase
 
         $daughter = $this->createPersonFixture([
             'family_tree_id' => '1.1.1',
-            'legacy_family_tree_id' => '1.1',
+            'nit' => '1.1',
             'parent_id' => $root->user_id,
             'parent_marriage_id' => $rootMarriage->marriage_id,
             'child_order' => 1,
@@ -172,14 +164,12 @@ class PersonGenderApiTest extends TestCase
             'full_name' => 'ANAK ORIGINAL',
             'gender' => 'female',
             'address' => 'Alamat anak lama',
-            'source' => 'pdf',
-            'verification_status' => 'verified',
         ]);
         $this->createParentChildRelationFixture($root, $daughter, $rootMarriage, 1);
 
         $daughterHusband = $this->createPersonFixture([
             'family_tree_id' => '1.1.1.0.1',
-            'legacy_family_tree_id' => null,
+            'nit' => null,
             'level' => 2,
             'is_family_member' => false,
             'full_name' => 'SUAMI ANAK',
@@ -205,8 +195,6 @@ class PersonGenderApiTest extends TestCase
             'full_name' => 'ANAK ORIGINAL',
             'gender' => 'female',
             'address' => 'Alamat anak lama',
-            'source' => 'pdf',
-            'verification_status' => 'verified',
         ]);
 
         $this->patchJson('/api/family-members/'.$daughter->user_id, [
@@ -221,8 +209,6 @@ class PersonGenderApiTest extends TestCase
             'user_id' => $daughter->user_id,
             'gender' => null,
             'address' => 'Alamat anak setelah gender dikosongkan',
-            'source' => 'user_input',
-            'verification_status' => 'unverified',
         ]);
     }
 }

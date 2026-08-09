@@ -34,14 +34,12 @@ class DevelopmentFamilySeeder extends Seeder
         return [
             'schema_version' => 2,
             'source' => 'development_seed',
-            'verification_status' => 'unverified',
             'roots' => [
                 [
                     'family_tree_id' => '9000',
                     'nit' => 'DEMO-ROOT-1',
                     'full_name' => 'Demo Family Root',
                     'gender' => 'male',
-                    'source_page' => 'synthetic',
                     'adopted_children' => [
                         [
                             'relationship_type' => 'adopted',
@@ -49,18 +47,15 @@ class DevelopmentFamilySeeder extends Seeder
                             'nit' => 'DEMO-ADOPTED-1',
                             'full_name' => 'Demo Adopted Child Before Marriage',
                             'gender' => null,
-                            'source_page' => 'synthetic',
                             'adopted_children' => [],
                             'marriages' => [
                                 [
                                     'marriage_order' => 1,
                                     'member_role' => 'husband',
                                     'spouse_role' => 'wife',
-                                    'source_page' => 'synthetic',
                                     'spouse' => [
                                         'full_name' => 'Demo Adopted Child Spouse',
                                         'gender' => null,
-                                        'source_page' => 'synthetic',
                                     ],
                                     'children' => [
                                         [
@@ -70,7 +65,6 @@ class DevelopmentFamilySeeder extends Seeder
                                             'nit' => 'DEMO-ADOPTED-DESCENDANT-1',
                                             'full_name' => 'Demo Descendant of Adopted Child',
                                             'gender' => 'female',
-                                            'source_page' => 'synthetic',
                                             'adopted_children' => [],
                                             'marriages' => [],
                                         ],
@@ -80,11 +74,9 @@ class DevelopmentFamilySeeder extends Seeder
                                     'marriage_order' => 2,
                                     'member_role' => null,
                                     'spouse_role' => null,
-                                    'source_page' => 'synthetic-legacy',
                                     'spouse' => [
                                         'full_name' => 'Demo Legacy Unclassified Spouse',
                                         'gender' => null,
-                                        'source_page' => 'synthetic-legacy',
                                     ],
                                     'children' => [],
                                 ],
@@ -96,11 +88,9 @@ class DevelopmentFamilySeeder extends Seeder
                             'marriage_order' => 1,
                             'member_role' => 'husband',
                             'spouse_role' => 'wife',
-                            'source_page' => 'synthetic',
                             'spouse' => [
                                 'full_name' => 'Demo External Spouse',
                                 'gender' => 'female',
-                                'source_page' => 'synthetic',
                             ],
                             'children' => [
                                 [
@@ -110,7 +100,6 @@ class DevelopmentFamilySeeder extends Seeder
                                     'nit' => 'DEMO-CHILD-1',
                                     'full_name' => 'Demo Family Child',
                                     'gender' => 'male',
-                                    'source_page' => 'synthetic',
                                     'adopted_children' => [],
                                     'marriages' => [],
                                 ],
@@ -120,7 +109,6 @@ class DevelopmentFamilySeeder extends Seeder
                                     'child_order' => 2,
                                     'nit' => 'DEMO-COUPLE-ADOPTED-1',
                                     'full_name' => 'Demo Couple Adopted Child',
-                                    'source_page' => 'synthetic',
                                     'adopted_children' => [],
                                     'marriages' => [],
                                 ],
@@ -130,11 +118,9 @@ class DevelopmentFamilySeeder extends Seeder
                             'marriage_order' => 2,
                             'member_role' => 'husband',
                             'spouse_role' => 'wife',
-                            'source_page' => 'synthetic',
                             'spouse' => [
                                 'full_name' => 'Demo External Second Spouse',
                                 'gender' => 'female',
-                                'source_page' => 'synthetic',
                             ],
                             'children' => [],
                         ],

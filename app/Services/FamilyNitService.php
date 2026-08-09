@@ -9,7 +9,7 @@ class FamilyNitService
 {
     public function childNit(User $parent, int $lineageOrder): string
     {
-        $parentNit = trim((string) $parent->legacy_family_tree_id);
+        $parentNit = trim((string) $parent->nit);
 
         if ($parentNit === '') {
             throw new InvalidArgumentException('Parent NIT must not be empty.');

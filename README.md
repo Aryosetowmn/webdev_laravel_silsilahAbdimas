@@ -3,7 +3,7 @@
 Backend Laravel untuk membaca dan memelihara silsilah keluarga inti berdasarkan
 relasi pernikahan serta parent-child yang eksplisit. API bersifat
 **credential-scoped**: setelah login, identitas pelaku selalu diambil dari
-Bearer token Laravel Sanctum, bukan dari NIT, `user_id`, atau
+Bearer token Stateless JWT, bukan dari NIT, `user_id`, atau
 `family_tree_id` yang dikirim ulang oleh client.
 
 > [!IMPORTANT]
@@ -15,14 +15,14 @@ Bearer token Laravel Sanctum, bukan dari NIT, `user_id`, atau
 
 Login memakai dua nilai:
 
-- NIT kanonis atau alias NIT terverifikasi milik anggota keluarga inti;
+- NIT kanonis milik anggota keluarga inti;
 - shared password sementara dari `FAMILY_LOGIN_PASSWORD` pada environment
   backend.
 
-Jika login berhasil, Sanctum menyimpan hubungan token dengan anggota tersebut
-melalui `personal_access_tokens.tokenable_id -> users.user_id`. Token yang
-diterima frontend bersifat opaque; frontend tidak perlu dan tidak boleh
-menentukan sendiri pelaku melalui ID request.
+Jika login berhasil, backend menerbitkan Stateless JWT token yang memuat klaim
+`sub -> users.user_id` tanpa menyimpan record token ke database SQL. Token yang
+diterima frontend diverifikasi secara kriptografis di memori; frontend tidak perlu
+dan tidak boleh menentukan sendiri pelaku melalui ID request.
 
 Alias NIT hanya mempertahankan jalur sumber PDF ketika orang yang sama dicetak
 ulang pada cabang lain. Login melalui alias tetap menghasilkan token untuk satu
@@ -94,7 +94,6 @@ Contoh response tree lengkap tersedia di
 | Tabel                    | Fungsi                                                                               |
 | ------------------------ | ------------------------------------------------------------------------------------ |
 | `users`                  | Profil anggota inti dan pasangan, termasuk `gender` nullable.                        |
-| `family_nit_aliases`     | Jalur NIT sumber alternatif yang tetap menunjuk satu anggota inti kanonis.           |
 | `marriages`              | Dua partisipan, urutan, serta peran husband/wife yang nullable untuk legacy.         |
 | `parent_child_relations` | Parent, child, tipe relasi, lineage parent-wide, marriage opsional, dan urutan anak. |
 | `personal_access_tokens` | Token Sanctum yang menunjuk pelaku melalui `tokenable_id`.                           |
@@ -107,13 +106,12 @@ Identifier yang tidak boleh tertukar:
 
 | Field                           | Arti                                                                                                  |
 | ------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `user_id`                       | Primary key internal dan nilai yang ditunjuk token Sanctum.                                           |
-| `nit` / `legacy_family_tree_id` | Credential sumber kanonis anggota inti; tidak dinormalisasi repair.                                   |
-| `family_nit_aliases.nit`        | Credential sumber alternatif untuk orang yang sama; unik secara global.                               |
+| `user_id`                       | Primary key internal dan nilai yang ditunjuk token JWT.                                               |
+| `nit`                           | Credential sumber kanonis anggota inti; tidak dinormalisasi repair.                                   |
 | `family_tree_id`                | ID struktural turunan untuk frontend; dapat berubah saat struktur dinormalisasi dan bukan credential. |
 | `marriage_id`                   | ID pernikahan eksplisit.                                                                              |
 | `relation_id`                   | ID relasi parent-child eksplisit.                                                                     |
-| `relationship_type`             | Makna relasi: `biological` atau `adopted`.                                                            |
+| `is_biological`                 | Makna relasi: boolean `true` (biological) atau `false` (adopted).                     |
 | `lineage_order`                 | Urutan keturunan langsung yang unik untuk satu parent, lintas seluruh marriage dan adopsi personal.   |
 | `child_order`                   | Urutan anak di dalam satu marriage; `null` untuk adopsi personal tanpa marriage.                      |
 | `gender`                        | Fakta person: `male`, `female`, atau `null` bila sumber belum memastikan.                             |
@@ -293,18 +291,16 @@ Test-Path private-data/data-keseluruhan.json
 git check-ignore -v private-data/data-keseluruhan.json
 ```
 
-Payload privat proyek saat ini wajib memakai `schema_version: 3`. Schema ini
-menambahkan `nit_aliases` dan `spouse_nit` untuk mencegah duplikasi orang pada
+Payload privat proyek saat ini memakai `schema_version: 3`. Schema ini
+mendukung `spouse_nit` untuk mencegah duplikasi orang pada
 pernikahan antarcabang. Schema version 2 masih diterima untuk dataset yang tidak
-memerlukan kedua fitur tersebut. Pada setiap child, isi
-`relationship_type` dan sebaiknya isi `lineage_order` secara eksplisit. Gunakan:
+memerlukan fitur tersebut. Pada setiap child, isi
+`is_biological` (atau `isBiological`) dan sebaiknya isi `lineage_order` secara eksplisit. Gunakan:
 
-- `marriages[].children[]` untuk child `biological` atau `adopted` yang memang
+- `marriages[].children[]` untuk child `is_biological: true` atau `is_biological: false` yang memang
   terkait marriage tersebut; `child_order` wajib dan lokal terhadap marriage;
 - `adopted_children[]` untuk adopsi personal tanpa marriage;
-  `relationship_type` wajib `adopted` dan `child_order` tidak digunakan.
-- `nit_aliases[]` untuk jalur NIT lain milik orang yang sama; alias bersifat
-  unik dan dapat dipakai login, tetapi token tetap menunjuk user kanonis;
+  `is_biological` wajib `false` dan `child_order` tidak digunakan.
 - `marriages[].spouse_nit` untuk pasangan yang juga anggota inti dalam payload.
   Jangan kirim bersamaan dengan `spouse`; marriage antaranggota inti harus
   berstatus `verified` berdasarkan kurasi sumber.
@@ -341,12 +337,9 @@ Cakupan sumbernya 220 jalur NIT, disimpan sebagai 216
 anggota inti kanonis dan 4 alias untuk baris yang PDF nyatakan sebagai data yang
 sama. Seed privat tetap menjadi default development. Gender dan role marriage
 yang tidak dinyatakan pasti oleh sumber disimpan `null`, bukan diinferensikan.
-Seluruh konflik nama/tahun/pasangan tetap diberi `verification_status:
-needs_review`.
 
 PDF tidak menyediakan kolom tipe relasi parent-child. Baris keturunan langsung
-ditempatkan sebagai `biological` berdasarkan struktur tabel silsilah, tetapi
-statusnya tetap `needs_review`; koreksi adopsi harus dilakukan melalui kurasi
+ditempatkan sebagai `biological` berdasarkan struktur tabel silsilah; koreksi adopsi harus dilakukan melalui kurasi
 sumber, bukan tebakan importer.
 
 Validasi lokal payload tanpa menyentuh database `.env` memakai SQLite in-memory:
@@ -634,7 +627,7 @@ database global/production untuk sekadar testing.
 ## Audit dan repair family tree
 
 Migrasi semantik parent-child sengaja konservatif. Ia menambahkan
-`relationship_type` dan `lineage_order`, membuat `marriage_id`/`child_order`
+`is_biological` dan `lineage_order`, membuat `marriage_id`/`child_order`
 nullable untuk adopsi personal, menambahkan constraint lineage parent-wide dan
 keunikan `family_tree_id`, serta mencoba backfill lineage dari NIT. Migrasi
 **tidak** menebak relasi legacy sebagai biological atau adopted; tipe yang belum
@@ -667,18 +660,16 @@ invariant lain yang tidak aman.
 Audit relasi yang belum mempunyai tipe:
 
 ```sql
-SELECT id, parent_id, child_id, marriage_id, relationship_type,
-       lineage_order, child_order, verification_status
+SELECT id, parent_id, child_id, marriage_id, is_biological,
+       lineage_order, child_order
 FROM parent_child_relations
-WHERE relationship_type IS NULL
 ORDER BY parent_id, lineage_order, id;
 ```
 
 Audit marriage yang belum mempunyai role:
 
 ```sql
-SELECT marriage_id, member_id, spouse_id, member_role, spouse_role,
-       verification_status
+SELECT marriage_id, member_id, spouse_id, member_role, spouse_role
 FROM marriages
 WHERE member_role IS NULL OR spouse_role IS NULL
 ORDER BY member_id, marriage_order, marriage_id;

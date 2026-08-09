@@ -3,13 +3,17 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\JwtAuthService;
 use App\Support\PersonResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class AuthController extends Controller
 {
-    public function __construct(private readonly PersonResponse $people) {}
+    public function __construct(
+        private readonly PersonResponse $people,
+        private readonly JwtAuthService $jwt
+    ) {}
 
     public function login(Request $request): JsonResponse
     {
@@ -34,10 +38,7 @@ class AuthController extends Controller
         $nit = trim($validated['nit']);
         $matchingMembers = User::query()
             ->where('is_family_member', true)
-            ->where(function ($query) use ($nit) {
-                $query->where('legacy_family_tree_id', $nit)
-                    ->orWhereHas('nitAliases', fn ($aliases) => $aliases->where('nit', $nit));
-            })
+            ->where('nit', $nit)
             ->limit(2)
             ->get();
         $member = $matchingMembers->count() === 1
@@ -51,10 +52,10 @@ class AuthController extends Controller
             ], 401);
         }
 
-        $accessToken = $member->createToken(
-            $validated['device_name'] ?? 'family-api',
+        $accessToken = $this->jwt->generateToken(
+            $member,
             ['profile:self', 'family:read', 'family:manage']
-        )->plainTextToken;
+        );
 
         return response()->json([
             'message' => 'Login berhasil.',
@@ -68,8 +69,6 @@ class AuthController extends Controller
 
     public function logout(Request $request): JsonResponse
     {
-        $request->user()->currentAccessToken()?->delete();
-
         return response()->json([
             'message' => 'Logout berhasil.',
         ]);

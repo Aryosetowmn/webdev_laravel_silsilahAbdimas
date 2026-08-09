@@ -24,9 +24,6 @@ class Marriage extends Model
         'spouse_role',
         'status',
         'marriage_order',
-        'source_page',
-        'source',
-        'verification_status',
     ];
 
     protected $casts = [
@@ -216,11 +213,10 @@ class Marriage extends Model
         )
             ->withPivot([
                 'parent_id',
-                'relationship_type',
+                'is_biological',
                 'lineage_order',
                 'child_order',
                 'source_page',
-                'verification_status',
             ])
             ->withTimestamps()
             ->orderByPivot('child_order');

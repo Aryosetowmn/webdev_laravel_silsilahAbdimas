@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Route;
 Route::post('/users/login', [AuthController::class, 'login'])
     ->middleware('throttle:login');
 
-Route::middleware(['auth:sanctum', 'core.family.member'])->group(function () {
+Route::middleware(['auth.jwt', 'core.family.member'])->group(function () {
     Route::post('/users/logout', [AuthController::class, 'logout']);
 
     Route::middleware('abilities:profile:self')->group(function () {

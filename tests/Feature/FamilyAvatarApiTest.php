@@ -31,7 +31,7 @@ class FamilyAvatarApiTest extends TestCase
     {
         $member = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => 'NIT-SELF-AVATAR-FORMATS',
+            'nit' => 'NIT-SELF-AVATAR-FORMATS',
             'full_name' => 'ANGGOTA PEMILIK AVATAR',
         ]);
         $this->authenticateAs($member);
@@ -70,7 +70,7 @@ class FamilyAvatarApiTest extends TestCase
     {
         $member = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => 'NIT-SELF-AVATAR-INVALID',
+            'nit' => 'NIT-SELF-AVATAR-INVALID',
         ]);
         $this->authenticateAs($member);
 
@@ -103,7 +103,7 @@ class FamilyAvatarApiTest extends TestCase
         Storage::disk('public')->put($oldPath, 'old-avatar');
         $member = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => 'NIT-SELF-AVATAR-LIFECYCLE',
+            'nit' => 'NIT-SELF-AVATAR-LIFECYCLE',
             'full_name' => 'ANGGOTA DENGAN AVATAR',
             'avatar' => $oldPath,
         ]);
@@ -148,13 +148,13 @@ class FamilyAvatarApiTest extends TestCase
     {
         $parent = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => 'NIT-PARENT-AVATAR-DILARANG',
+            'nit' => 'NIT-PARENT-AVATAR-DILARANG',
             'level' => 1,
             'full_name' => 'PARENT AVATAR DILARANG',
         ]);
         $spouse = $this->createPersonFixture([
             'family_tree_id' => '1.0.1',
-            'legacy_family_tree_id' => null,
+            'nit' => null,
             'level' => 1,
             'is_family_member' => false,
             'full_name' => 'PASANGAN AVATAR DILARANG',
@@ -171,7 +171,7 @@ class FamilyAvatarApiTest extends TestCase
             ->assertUnprocessable()
             ->assertJsonValidationErrors('avatar');
         $this->assertDatabaseMissing('users', [
-            'legacy_family_tree_id' => 'NIT-CHILD-AVATAR-DILARANG',
+            'nit' => 'NIT-CHILD-AVATAR-DILARANG',
         ]);
 
         $this->patchJson('/api/family-members/'.$parent->user_id, [
@@ -207,7 +207,7 @@ class FamilyAvatarApiTest extends TestCase
     {
         $target = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => 'NIT-TARGET-AVATAR-FILE-DILARANG',
+            'nit' => 'NIT-TARGET-AVATAR-FILE-DILARANG',
             'avatar' => null,
         ]);
         $this->authenticateAs($target);
@@ -237,14 +237,14 @@ class FamilyAvatarApiTest extends TestCase
 
         $root = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => 'NIT-TREE-ROOT-AVATAR',
+            'nit' => 'NIT-TREE-ROOT-AVATAR',
             'level' => 1,
             'full_name' => 'ROOT TREE AVATAR',
             'avatar' => $rootPath,
         ]);
         $spouse = $this->createPersonFixture([
             'family_tree_id' => null,
-            'legacy_family_tree_id' => null,
+            'nit' => null,
             'level' => null,
             'is_family_member' => false,
             'full_name' => 'PASANGAN TREE AVATAR',
@@ -253,7 +253,7 @@ class FamilyAvatarApiTest extends TestCase
         $marriage = $this->createMarriageFixture($root, $spouse, 1);
         $child = $this->createPersonFixture([
             'family_tree_id' => '1.1',
-            'legacy_family_tree_id' => 'NIT-TREE-CHILD-AVATAR',
+            'nit' => 'NIT-TREE-CHILD-AVATAR',
             'level' => 2,
             'full_name' => 'ANAK TREE AVATAR',
             'avatar' => $childPath,
@@ -277,20 +277,20 @@ class FamilyAvatarApiTest extends TestCase
         Storage::disk('public')->put($leafPath, 'leaf-avatar');
         $parent = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => 'NIT-LEAF-PARENT',
+            'nit' => 'NIT-LEAF-PARENT',
         ]);
         $parentMarriage = $this->createMarriageFixture(
             $parent,
             $this->createPersonFixture([
                 'family_tree_id' => '1.0.1',
-                'legacy_family_tree_id' => null,
+                'nit' => null,
                 'is_family_member' => false,
             ]),
             1
         );
         $leaf = $this->createPersonFixture([
             'family_tree_id' => '1.1',
-            'legacy_family_tree_id' => 'NIT-LEAF-AVATAR',
+            'nit' => 'NIT-LEAF-AVATAR',
             'level' => 2,
             'avatar' => $leafPath,
         ]);
@@ -307,12 +307,12 @@ class FamilyAvatarApiTest extends TestCase
         Storage::disk('public')->put($blockedPath, 'blocked-avatar');
         $blocked = $this->createPersonFixture([
             'family_tree_id' => '2',
-            'legacy_family_tree_id' => 'NIT-BLOCKED-AVATAR',
+            'nit' => 'NIT-BLOCKED-AVATAR',
             'avatar' => $blockedPath,
         ]);
         $blockedSpouse = $this->createPersonFixture([
             'family_tree_id' => '2.0.1',
-            'legacy_family_tree_id' => null,
+            'nit' => null,
             'is_family_member' => false,
             'full_name' => 'PASANGAN DELETE DIBLOKIR',
         ]);
@@ -330,14 +330,14 @@ class FamilyAvatarApiTest extends TestCase
     {
         $member = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => 'NIT-MARRIAGE-DELETE-AVATAR',
+            'nit' => 'NIT-MARRIAGE-DELETE-AVATAR',
             'level' => 1,
         ]);
         $spousePath = 'avatars/spouse-before-delete.webp';
         Storage::disk('public')->put($spousePath, 'spouse-avatar');
         $spouse = $this->createPersonFixture([
             'family_tree_id' => '1.0.1',
-            'legacy_family_tree_id' => null,
+            'nit' => null,
             'level' => 1,
             'is_family_member' => false,
             'full_name' => 'PASANGAN DIHAPUS',

@@ -2,11 +2,10 @@
 
 namespace Tests\Support;
 
-use App\Enums\ParentChildRelationshipType;
 use App\Models\Marriage;
 use App\Models\ParentChildRelation;
 use App\Models\User;
-use Laravel\Sanctum\Sanctum;
+use App\Services\JwtAuthService;
 
 trait BuildsFamilyTreeFixtures
 {
@@ -16,7 +15,9 @@ trait BuildsFamilyTreeFixtures
         User $user,
         array $abilities = ['profile:self', 'family:read', 'family:manage']
     ): User {
-        Sanctum::actingAs($user, $abilities, 'sanctum');
+        $token = app(JwtAuthService::class)->generateToken($user, $abilities);
+        $this->withHeader('Authorization', 'Bearer '.$token);
+        $this->actingAs($user);
 
         return $user;
     }
@@ -28,7 +29,7 @@ trait BuildsFamilyTreeFixtures
         $person = new User;
         $person->forceFill(array_merge([
             'family_tree_id' => 'fixture.'.self::$fixtureSequence,
-            'legacy_family_tree_id' => 'legacy.'.self::$fixtureSequence,
+            'nit' => 'legacy.'.self::$fixtureSequence,
             'parent_id' => null,
             'parent_marriage_id' => null,
             'child_order' => null,
@@ -68,19 +69,16 @@ trait BuildsFamilyTreeFixtures
         User $child,
         ?Marriage $marriage,
         ?int $childOrder,
-        ParentChildRelationshipType|string $relationshipType = ParentChildRelationshipType::BIOLOGICAL,
+        bool $isBiological = true,
         ?int $lineageOrder = null
     ): ParentChildRelation {
-        $relationshipType = $relationshipType instanceof ParentChildRelationshipType
-            ? $relationshipType->value
-            : $relationshipType;
         $relation = new ParentChildRelation;
         $relation->forceFill([
             'parent_id' => $parent->user_id,
             'child_id' => $child->user_id,
             'marriage_id' => $marriage?->marriage_id,
             'child_order' => $childOrder,
-            'relationship_type' => $relationshipType,
+            'is_biological' => $isBiological,
             'lineage_order' => $lineageOrder ?? $childOrder ?? 1,
         ]);
         $relation->save();

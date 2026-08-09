@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Enums\ParentChildRelationshipType;
 use App\Models\ParentChildRelation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Support\BuildsFamilyTreeFixtures;
@@ -17,12 +16,12 @@ class FamilyTreeMigrationSafetyTest extends TestCase
     {
         $member = $this->createPersonFixture([
             'family_tree_id' => 'legacy-source-1.1',
-            'legacy_family_tree_id' => null,
+            'nit' => null,
             'is_family_member' => true,
         ]);
         $externalSpouse = $this->createPersonFixture([
             'family_tree_id' => 'technical-spouse-id',
-            'legacy_family_tree_id' => null,
+            'nit' => null,
             'is_family_member' => false,
         ]);
 
@@ -31,12 +30,11 @@ class FamilyTreeMigrationSafetyTest extends TestCase
 
         $this->assertDatabaseHas('users', [
             'user_id' => $member->user_id,
-            'legacy_family_tree_id' => 'legacy-source-1.1',
-            'verification_status' => 'needs_review',
+            'nit' => 'legacy-source-1.1',
         ]);
         $this->assertDatabaseHas('users', [
             'user_id' => $externalSpouse->user_id,
-            'legacy_family_tree_id' => null,
+            'nit' => null,
         ]);
     }
 
@@ -44,13 +42,13 @@ class FamilyTreeMigrationSafetyTest extends TestCase
     {
         $parent = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => '1',
+            'nit' => '1',
             'level' => 1,
             'full_name' => 'LEGACY PARENT',
         ]);
         $child = $this->createPersonFixture([
             'family_tree_id' => '1.1',
-            'legacy_family_tree_id' => '1.1',
+            'nit' => '1.1',
             'parent_id' => $parent->user_id,
             'parent_marriage_id' => null,
             'child_order' => null,
@@ -62,7 +60,6 @@ class FamilyTreeMigrationSafetyTest extends TestCase
             'child_id' => $child->user_id,
             'marriage_id' => null,
             'child_order' => null,
-            'verification_status' => 'unverified',
         ]);
 
         $migration = require database_path('migrations/2026_07_16_040000_stage_unresolved_legacy_marriages.php');
@@ -74,20 +71,16 @@ class FamilyTreeMigrationSafetyTest extends TestCase
             'member_id' => $parent->user_id,
             'spouse_id' => null,
             'marriage_order' => 1,
-            'source' => 'legacy_unresolved',
-            'verification_status' => 'needs_review',
         ]);
         $this->assertDatabaseHas('parent_child_relations', [
             'id' => $relation->id,
             'marriage_id' => $marriageId,
             'child_order' => 1,
-            'verification_status' => 'needs_review',
         ]);
         $this->assertDatabaseHas('users', [
             'user_id' => $child->user_id,
             'parent_marriage_id' => $marriageId,
             'child_order' => 1,
-            'verification_status' => 'needs_review',
         ]);
 
         $this->authenticateAs($parent);
@@ -102,12 +95,12 @@ class FamilyTreeMigrationSafetyTest extends TestCase
     {
         $member = $this->createPersonFixture([
             'family_tree_id' => '1.1.1.1',
-            'legacy_family_tree_id' => null,
+            'nit' => null,
             'level' => 3,
         ]);
         $spouse = $this->createPersonFixture([
             'family_tree_id' => null,
-            'legacy_family_tree_id' => null,
+            'nit' => null,
             'is_family_member' => false,
         ]);
         $this->createMarriageFixture($member, $spouse, 1);
@@ -118,7 +111,7 @@ class FamilyTreeMigrationSafetyTest extends TestCase
         $this->assertDatabaseHas('users', [
             'user_id' => $member->user_id,
             'family_tree_id' => '1.1.1.1',
-            'legacy_family_tree_id' => null,
+            'nit' => null,
         ]);
     }
 
@@ -126,17 +119,17 @@ class FamilyTreeMigrationSafetyTest extends TestCase
     {
         $parent = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => '1',
+            'nit' => '1',
         ]);
         $spouse = $this->createPersonFixture([
             'family_tree_id' => '1.0.1',
-            'legacy_family_tree_id' => null,
+            'nit' => null,
             'is_family_member' => false,
         ]);
         $marriage = $this->createMarriageFixture($parent, $spouse, 1);
         $child = $this->createPersonFixture([
             'family_tree_id' => 'legacy-child-id',
-            'legacy_family_tree_id' => '1.4',
+            'nit' => '1.4',
             'level' => 2,
         ]);
         $relation = ParentChildRelation::create([
@@ -146,7 +139,6 @@ class FamilyTreeMigrationSafetyTest extends TestCase
             'relationship_type' => null,
             'lineage_order' => null,
             'child_order' => 1,
-            'verification_status' => 'verified',
         ]);
 
         $migration = require database_path(
@@ -158,11 +150,10 @@ class FamilyTreeMigrationSafetyTest extends TestCase
             'id' => $relation->id,
             'relationship_type' => null,
             'lineage_order' => 4,
-            'verification_status' => 'needs_review',
         ]);
     }
 
-    public function test_adopted_relation_without_marriage_uses_the_enum_cast(): void
+    public function test_adopted_relation_without_marriage_uses_the_boolean_cast(): void
     {
         $parent = $this->createPersonFixture();
         $child = $this->createPersonFixture();
@@ -170,14 +161,13 @@ class FamilyTreeMigrationSafetyTest extends TestCase
             'parent_id' => $parent->user_id,
             'child_id' => $child->user_id,
             'marriage_id' => null,
-            'relationship_type' => ParentChildRelationshipType::ADOPTED,
+            'is_biological' => false,
             'lineage_order' => 1,
             'child_order' => null,
         ]);
 
-        $this->assertSame(
-            ParentChildRelationshipType::ADOPTED,
-            $relation->fresh()->relationship_type
+        $this->assertFalse(
+            (bool) $relation->fresh()->is_biological
         );
         $this->assertNull($relation->fresh()->marriage_id);
         $this->assertNull($relation->fresh()->child_order);
@@ -187,24 +177,24 @@ class FamilyTreeMigrationSafetyTest extends TestCase
     {
         $parent = $this->createPersonFixture([
             'family_tree_id' => '1',
-            'legacy_family_tree_id' => '1',
+            'nit' => '1',
         ]);
         $spouse = $this->createPersonFixture([
             'family_tree_id' => '1.0.1',
-            'legacy_family_tree_id' => null,
+            'nit' => null,
             'is_family_member' => false,
         ]);
         $marriage = $this->createMarriageFixture($parent, $spouse, 1);
         $child = $this->createPersonFixture([
             'family_tree_id' => '1.1.1',
-            'legacy_family_tree_id' => '1.1',
+            'nit' => '1.1',
             'level' => 2,
         ]);
         ParentChildRelation::create([
             'parent_id' => $parent->user_id,
             'child_id' => $child->user_id,
             'marriage_id' => $marriage->marriage_id,
-            'relationship_type' => ParentChildRelationshipType::BIOLOGICAL,
+            'is_biological' => true,
             'lineage_order' => 2,
             'child_order' => 1,
         ]);

@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\ParentChildRelationshipType;
 use App\Enums\PersonGender;
 use App\Http\Requests\StoreChildRequest;
 use App\Models\Marriage;
@@ -51,9 +50,7 @@ class FamilyMemberController extends Controller
             ->when($keyword !== '', function ($query) use ($keyword) {
                 $query->where(function ($query) use ($keyword) {
                     $query->where('family_tree_id', 'like', "%{$keyword}%")
-                        ->orWhere('legacy_family_tree_id', 'like', "%{$keyword}%")
-                        ->orWhereHas('nitAliases', fn ($aliases) => $aliases
-                            ->where('nit', 'like', "%{$keyword}%"))
+                        ->orWhere('nit', 'like', "%{$keyword}%")
                         ->orWhere('full_name', 'like', "%{$keyword}%");
                 });
             })
@@ -143,10 +140,7 @@ class FamilyMemberController extends Controller
                 $this->assertGenderUpdateCompatible($member, $validated['gender']);
             }
 
-            $member->update(array_merge($validated, [
-                'source' => 'user_input',
-                'verification_status' => 'unverified',
-            ]));
+            $member->update($validated);
 
             return $member->fresh()->load('parentChildRelation');
         }, 3);
@@ -202,7 +196,6 @@ class FamilyMemberController extends Controller
             }
 
             $avatar = $member->avatar;
-            $member->tokens()->delete();
             $member->parentChildRelation()->lockForUpdate()->first()?->delete();
             $member->delete();
 
@@ -241,7 +234,7 @@ class FamilyMemberController extends Controller
         }
 
         $validated = $request->validated();
-        $relationshipType = ParentChildRelationshipType::from($validated['relationship_type']);
+        $isBiological = (bool) ($validated['is_biological'] ?? true);
 
         try {
             $relation = DB::transaction(function () use (
@@ -249,7 +242,7 @@ class FamilyMemberController extends Controller
                 $parentId,
                 $idService,
                 $nitService,
-                $relationshipType,
+                $isBiological,
                 $familyRootId
             ) {
                 $familyRoot = User::query()->lockForUpdate()->findOrFail($familyRootId);
@@ -260,7 +253,7 @@ class FamilyMemberController extends Controller
                     ! $parent->is_family_member
                     || $parent->level === null
                     || trim((string) $parent->family_tree_id) === ''
-                    || trim((string) $parent->legacy_family_tree_id) === ''
+                    || trim((string) $parent->nit) === ''
                 ) {
                     throw ValidationException::withMessages([
                         'parent_id' => 'Parent harus anggota keluarga yang sudah mempunyai NIT, ID, dan level.',
@@ -292,7 +285,21 @@ class FamilyMemberController extends Controller
                     ? (int) $validated['marriage_id']
                     : null;
 
-                if ($marriageId !== null) {
+                if ($isBiological && $marriageId === null) {
+                    $parentMarriages = Marriage::query()
+                        ->where('member_id', $parent->user_id)
+                        ->orderBy('marriage_order')
+                        ->lockForUpdate()
+                        ->get();
+
+                    if ($parentMarriages->count() === 1) {
+                        $marriage = $parentMarriages->first();
+                    } else {
+                        throw ValidationException::withMessages([
+                            'marriage_id' => 'Anak kandung harus memilih pernikahan parent.',
+                        ]);
+                    }
+                } elseif ($marriageId !== null) {
                     $marriage = Marriage::query()
                         ->where('member_id', $parent->user_id)
                         ->lockForUpdate()
@@ -302,7 +309,9 @@ class FamilyMemberController extends Controller
                             'marriage_id' => 'Pernikahan tidak dimiliki oleh parent yang dipilih.',
                         ]);
                     }
+                }
 
+                if ($marriage instanceof Marriage) {
                     $maximumChildOrder = (int) $directRelations
                         ->where('marriage_id', $marriage->marriage_id)
                         ->max('child_order');
@@ -312,10 +321,6 @@ class FamilyMemberController extends Controller
                         ]);
                     }
                     $childOrder = $maximumChildOrder + 1;
-                } elseif ($relationshipType === ParentChildRelationshipType::BIOLOGICAL) {
-                    throw ValidationException::withMessages([
-                        'marriage_id' => 'Anak kandung wajib dikaitkan dengan pernikahan parent.',
-                    ]);
                 }
 
                 $familyTreeId = $marriage instanceof Marriage
@@ -329,7 +334,7 @@ class FamilyMemberController extends Controller
 
                 $child = User::create([
                     'family_tree_id' => $familyTreeId,
-                    'legacy_family_tree_id' => $nit,
+                    'nit' => $nit,
                     'parent_id' => $parent->user_id,
                     'parent_marriage_id' => $marriage?->marriage_id,
                     'child_order' => $childOrder,
@@ -339,18 +344,15 @@ class FamilyMemberController extends Controller
                     'gender' => $validated['gender'] ?? null,
                     'address' => $validated['address'] ?? null,
                     'birth_year' => $validated['birth_year'] ?? null,
-                    'source' => 'user_input',
-                    'verification_status' => 'unverified',
                 ]);
 
                 $relation = ParentChildRelation::create([
                     'parent_id' => $parent->user_id,
                     'child_id' => $child->user_id,
                     'marriage_id' => $marriage?->marriage_id,
-                    'relationship_type' => $relationshipType->value,
+                    'is_biological' => $isBiological,
                     'lineage_order' => $lineageOrder,
                     'child_order' => $childOrder,
-                    'verification_status' => 'unverified',
                 ]);
 
                 return $relation->load('child');
@@ -366,9 +368,9 @@ class FamilyMemberController extends Controller
         }
 
         return response()->json([
-            'message' => $relationshipType === ParentChildRelationshipType::ADOPTED
-                ? 'Anak adopsi berhasil ditambahkan'
-                : 'Anak berhasil ditambahkan',
+            'message' => $isBiological
+                ? 'Anak berhasil ditambahkan'
+                : 'Anak adopsi berhasil ditambahkan',
             'data' => $this->people->presentFlattenedChildRelation($relation),
         ], 201);
     }
@@ -384,14 +386,11 @@ class FamilyMemberController extends Controller
             ->get()
             ->map(fn (User $member) => [
                 $member->family_tree_id,
-                $member->legacy_family_tree_id,
+                $member->nit,
                 $member->level,
                 $member->full_name,
                 $member->address,
                 $member->birth_year,
-                $member->source,
-                $member->verification_status,
-                $member->source_page,
                 $member->gender?->value,
             ])
             ->all();
@@ -407,7 +406,7 @@ class FamilyMemberController extends Controller
 
             public function headings(): array
             {
-                return ['Family Tree ID', 'NIT', 'Level', 'Nama', 'Alamat', 'Tahun Lahir', 'Sumber', 'Verifikasi', 'Halaman Sumber', 'Gender'];
+                return ['Family Tree ID', 'NIT', 'Level', 'Nama', 'Alamat', 'Tahun Lahir', 'Gender'];
             }
         };
 

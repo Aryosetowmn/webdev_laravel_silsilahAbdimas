@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Enums\MarriageRole;
-use App\Enums\ParentChildRelationshipType;
 use App\Enums\PersonGender;
 use App\Models\Marriage;
 use App\Models\ParentChildRelation;
@@ -300,9 +299,7 @@ class FamilyTreeRepairService
             $parentId = (int) $relation->parent_id;
             $childId = (int) $relation->child_id;
             $marriageId = $relation->marriage_id === null ? null : (int) $relation->marriage_id;
-            $relationshipType = $this->relationshipTypeValue(
-                $relation->getRawOriginal('relationship_type')
-            );
+            $isBiological = (bool) $relation->is_biological;
             $lineageOrder = $this->nullableInt($relation->lineage_order);
 
             $parentExists = $usersById->has($parentId);
@@ -333,10 +330,6 @@ class FamilyTreeRepairService
                 $childOwners[$childId] = $relationId;
             }
 
-            if (! in_array($relationshipType, [$this->biologicalType(), $this->adoptedType()], true)) {
-                $errors[] = "Unresolved relation {$relationId}: relationship_type is not assigned or invalid; curate it explicitly.";
-            }
-
             if ($lineageOrder === null || $lineageOrder < 1 || $lineageOrder > 4294967295) {
                 $errors[] = "Invalid relation {$relationId}: lineage_order must be an unsigned parent-wide order.";
             } else {
@@ -349,8 +342,8 @@ class FamilyTreeRepairService
 
                 if ($parentExists && $childExists) {
                     $nitOrder = $this->lineageOrderFromNits(
-                        $usersById->get($parentId)?->legacy_family_tree_id,
-                        $usersById->get($childId)?->legacy_family_tree_id
+                        $usersById->get($parentId)?->nit,
+                        $usersById->get($childId)?->nit
                     );
                     if ($nitOrder !== null && $nitOrder !== $lineageOrder) {
                         $errors[] = "NIT-lineage mismatch in relation {$relationId}: NIT implies {$nitOrder}, relation stores {$lineageOrder}.";
@@ -359,7 +352,7 @@ class FamilyTreeRepairService
             }
 
             if ($marriageId === null) {
-                if ($relationshipType !== $this->adoptedType()) {
+                if ($isBiological) {
                     $errors[] = "Invalid relation {$relationId}: only adopted children may omit marriage_id.";
                 }
                 if ($relation->child_order !== null) {
@@ -369,7 +362,7 @@ class FamilyTreeRepairService
                 if (
                     $parentExists
                     && $childExists
-                    && $relationshipType === $this->adoptedType()
+                    && ! $isBiological
                     && $lineageOrder !== null
                     && $lineageOrder > 0
                 ) {
@@ -399,7 +392,6 @@ class FamilyTreeRepairService
             if (
                 ! $parentExists
                 || ! $childExists
-                || ! in_array($relationshipType, [$this->biologicalType(), $this->adoptedType()], true)
                 || $lineageOrder === null
                 || $lineageOrder < 1
             ) {
@@ -422,11 +414,7 @@ class FamilyTreeRepairService
         foreach ($users as $user) {
             $userId = (int) $user->getKey();
             $alreadyStructuralMember = isset($memberIds[$userId]);
-            $nit = trim((string) $user->legacy_family_tree_id);
-
-            if ($this->isTestingSource($user->source)) {
-                $errors[] = "Testing user {$userId} is connected to the production graph.";
-            }
+            $nit = trim((string) $user->nit);
 
             if ($user->parent_id !== null && ! isset($childOwners[$userId])) {
                 $warnings[] = "Orphan user {$userId}: legacy parent_id has no explicit parent-child relation.";
@@ -526,14 +514,14 @@ class FamilyTreeRepairService
             if ($reasons !== []) {
                 $changes[] = [
                     'user_id' => $userId,
-                    'nit' => $user->legacy_family_tree_id,
+                    'nit' => $user->nit,
                     'old_family_tree_id' => $user->family_tree_id,
                     'expected_family_tree_id' => $assignment['family_tree_id'],
                     'parent_id' => $assignment['parent_id'],
                     'relation_id' => $relationId,
                     'marriage_id' => $assignment['marriage_id'] ?? null,
                     'marriage_order' => $assignment['marriage_order'] ?? null,
-                    'relationship_type' => $assignment['relationship_type'] ?? null,
+                    'is_biological' => $assignment['is_biological'] ?? true,
                     'lineage_order' => $assignment['lineage_order'] ?? null,
                     'child_order' => $assignment['child_order'],
                     'reason' => implode('; ', array_values(array_unique($reasons))),
@@ -925,13 +913,11 @@ class FamilyTreeRepairService
                     $relationId = (int) $relation->getKey();
                     $childId = (int) $relation->child_id;
                     $childOrder = $index + 1;
-                    $relationshipType = $this->relationshipTypeValue(
-                        $relation->getRawOriginal('relationship_type')
-                    );
+                    $isBiological = (bool) $relation->is_biological;
                     $lineageOrder = (int) $relation->lineage_order;
                     $relationPlan[$relationId] = [
                         'marriage_id' => $marriageId,
-                        'relationship_type' => $relationshipType,
+                        'is_biological' => $isBiological,
                         'lineage_order' => $lineageOrder,
                         'child_order' => $childOrder,
                     ];
@@ -951,7 +937,7 @@ class FamilyTreeRepairService
                         'relation_id' => $relationId,
                         'marriage_id' => $marriageId,
                         'marriage_order' => $marriageOrder,
-                        'relationship_type' => $relationshipType,
+                        'is_biological' => $isBiological,
                         'lineage_order' => $lineageOrder,
                     ], $errors);
                     $queue[] = $childId;
@@ -960,6 +946,7 @@ class FamilyTreeRepairService
 
             $adoptedRelations = $adoptedRelationsByParent
                 ->get($memberId, collect())
+                ->filter(fn (ParentChildRelation $rel) => ! (bool) $rel->is_biological)
                 ->sortBy([
                     ['lineage_order', 'asc'],
                     ['id', 'asc'],
@@ -969,12 +956,10 @@ class FamilyTreeRepairService
                 $relationId = (int) $relation->getKey();
                 $childId = (int) $relation->child_id;
                 $lineageOrder = (int) $relation->lineage_order;
-                $relationshipType = $this->relationshipTypeValue(
-                    $relation->getRawOriginal('relationship_type')
-                );
+                $isBiological = (bool) $relation->is_biological;
                 $relationPlan[$relationId] = [
                     'marriage_id' => null,
-                    'relationship_type' => $relationshipType,
+                    'is_biological' => $isBiological,
                     'lineage_order' => $lineageOrder,
                     'child_order' => null,
                 ];
@@ -994,7 +979,7 @@ class FamilyTreeRepairService
                     'relation_id' => $relationId,
                     'marriage_id' => null,
                     'marriage_order' => null,
-                    'relationship_type' => $relationshipType,
+                    'is_biological' => $isBiological,
                     'lineage_order' => $lineageOrder,
                 ], $errors);
                 $queue[] = $childId;
@@ -1152,12 +1137,6 @@ class FamilyTreeRepairService
                 $errors[] = "Invalid marriage {$marriageId}: two Bani roots cannot be spouses.";
             }
 
-            if (
-                (bool) $spouse->is_family_member
-                && $marriage->verification_status !== 'verified'
-            ) {
-                $errors[] = "Internal-family marriage {$marriageId} must be curator-verified before repair.";
-            }
         }
     }
 
@@ -1324,26 +1303,5 @@ class FamilyTreeRepairService
         return $order === false ? null : (int) $order;
     }
 
-    private function relationshipTypeValue(mixed $value): ?string
-    {
-        if ($value instanceof \BackedEnum) {
-            return (string) $value->value;
-        }
 
-        if (! is_string($value) || trim($value) === '') {
-            return null;
-        }
-
-        return strtolower(trim($value));
-    }
-
-    private function biologicalType(): string
-    {
-        return $this->relationshipTypeValue(ParentChildRelationshipType::BIOLOGICAL) ?? 'biological';
-    }
-
-    private function adoptedType(): string
-    {
-        return $this->relationshipTypeValue(ParentChildRelationshipType::ADOPTED) ?? 'adopted';
-    }
 }

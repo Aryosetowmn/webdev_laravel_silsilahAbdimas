@@ -136,7 +136,6 @@ Seluruh response `/api/*` mengirim `Cache-Control: no-store, private` dan
 | --- | --- |
 | `user_id` | Primary key internal dan target `tokenable_id` Sanctum. |
 | `nit` / `legacy_family_tree_id` | NIT sumber lama dan username login core member. |
-| `family_nit_aliases.nit` | NIT sumber alternatif yang dapat dipakai login ke user kanonis yang sama. |
 | `family_tree_id` | ID teknis struktural untuk frontend. Bukan credential. |
 | `marriage_id` | Primary key pernikahan eksplisit. |
 | `relation_id` | Primary key relasi parent-child eksplisit. |
@@ -268,8 +267,7 @@ Endpoint profil/detail menggunakan bentuk person berikut:
   "avatar_url": null,
   "source": "development_seed",
   "source_page": "synthetic",
-  "source_notes": null,
-  "verification_status": "unverified"
+  "source_notes": null
 }
 ```
 
@@ -339,8 +337,7 @@ Content-Type: application/json
       "avatar_url": null,
       "source": "development_seed",
       "source_page": "synthetic",
-      "source_notes": null,
-      "verification_status": "unverified"
+      "source_notes": null
     }
   },
   "token_type": "Bearer",
@@ -407,8 +404,7 @@ menerima `male`/`female` dan perubahan yang bertentangan dengan role pada
 marriage terklasifikasi ditolak `422`. NIT, ID teknis, level, parent, child
 order, dan status core member dilarang.
 
-Perubahan fakta menetapkan `source: user_input` dan
-`verification_status: unverified` tanpa menghapus provenance lama.
+Perubahan fakta menetapkan `source: user_input` tanpa menghapus provenance lama.
 
 ### Upload/ganti avatar
 
@@ -780,8 +776,7 @@ ID `1`:
     "avatar_url": null,
     "source": "user_input",
     "source_page": null,
-    "source_notes": null,
-    "verification_status": "unverified"
+    "source_notes": null
   }
 }
 ```
@@ -898,8 +893,7 @@ Response:
     "spouse": {},
     "children": [],
     "source": "user_input",
-    "source_page": null,
-    "verification_status": "unverified"
+    "source_page": null
   }
 }
 ```
@@ -1187,7 +1181,6 @@ lengkap yang aman untuk disalin berada di
 {
   "schema_version": 3,
   "source": "pdf_private_seed",
-  "verification_status": "needs_review",
   "roots": [
     {
       "family_tree_id": "1",
@@ -1219,12 +1212,6 @@ lengkap yang aman untuk disalin berada di
               "lineage_order": 1,
               "child_order": 1,
               "nit": "NIT-SUMBER-CHILD",
-              "nit_aliases": [
-                {
-                  "nit": "NIT-SUMBER-CHILD-ALIAS",
-                  "verification_status": "verified"
-                }
-              ],
               "full_name": "Anak Kandung",
               "gender": null,
               "adopted_children": [],
@@ -1256,8 +1243,6 @@ Aturan penting importer:
 - `marriages[].children[]` dapat berisi `biological` atau `adopted`, tetapi
   selalu memerlukan `child_order`;
 - descendant dapat mempunyai `marriages` dan `adopted_children` sendiri;
-- schema version 3 menerima `nit_aliases[]`; setiap alias unik, tidak boleh sama
-  dengan NIT kanonis mana pun, dan login alias tetap menunjuk user kanonis;
 - schema version 3 menerima `marriages[].spouse_nit` untuk pasangan yang juga
   core member. `spouse_nit` dan objek `spouse` saling eksklusif, referensi boleh
   muncul lebih dahulu daripada target di payload, dan marriage internal harus
@@ -1283,17 +1268,10 @@ Field provenance yang tersedia:
 
 - `source`;
 - `source_page`;
-- `source_notes`;
-- `verification_status`.
-
-Nilai status yang lazim:
-
-- `verified`;
-- `unverified`;
-- `needs_review`.
+- `source_notes`.
 
 Perubahan manual pada nama, alamat, atau tahun lahir menetapkan
-`source=user_input` dan `verification_status=unverified`. Halaman/catatan sumber
+`source=user_input`. Halaman/catatan sumber
 lama dipertahankan untuk audit.
 
 Jika PDF mempunyai informasi yang bertentangan, jangan memilih nilai secara
@@ -1358,7 +1336,7 @@ Query audit relasi unresolved:
 
 ```sql
 SELECT id, parent_id, child_id, marriage_id, relationship_type,
-       lineage_order, child_order, verification_status
+       lineage_order, child_order
 FROM parent_child_relations
 WHERE relationship_type IS NULL
 ORDER BY parent_id, lineage_order, id;
@@ -1370,8 +1348,7 @@ Query audit role marriage unresolved:
 SELECT m.marriage_id, m.member_id, member.full_name AS member_name,
        member.gender AS member_gender, m.member_role,
        m.spouse_id, spouse.full_name AS spouse_name,
-       spouse.gender AS spouse_gender, m.spouse_role,
-       m.verification_status
+       spouse.gender AS spouse_gender, m.spouse_role
 FROM marriages AS m
 JOIN users AS member ON member.user_id = m.member_id
 LEFT JOIN users AS spouse ON spouse.user_id = m.spouse_id

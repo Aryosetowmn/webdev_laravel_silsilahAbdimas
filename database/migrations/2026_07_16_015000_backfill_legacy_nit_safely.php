@@ -11,8 +11,12 @@ return new class extends Migration
         if (
             ! Schema::hasTable('users')
             || ! Schema::hasColumn('users', 'family_tree_id')
-            || ! Schema::hasColumn('users', 'legacy_family_tree_id')
         ) {
+            return;
+        }
+
+        $nitColumn = Schema::hasColumn('users', 'nit') ? 'nit' : (Schema::hasColumn('users', 'legacy_family_tree_id') ? 'legacy_family_tree_id' : null);
+        if (! $nitColumn) {
             return;
         }
 
@@ -24,7 +28,7 @@ return new class extends Migration
         }
 
         $candidates = DB::table('users')
-            ->whereNull('legacy_family_tree_id')
+            ->whereNull($nitColumn)
             ->whereNotNull('family_tree_id');
 
         if (Schema::hasColumn('users', 'is_family_member')) {
@@ -42,8 +46,8 @@ return new class extends Migration
         }
 
         $occupiedNit = DB::table('users')
-            ->whereNotNull('legacy_family_tree_id')
-            ->pluck('legacy_family_tree_id')
+            ->whereNotNull($nitColumn)
+            ->pluck($nitColumn)
             ->flip();
 
         $safeIds = $uniqueCandidateIds
@@ -51,7 +55,7 @@ return new class extends Migration
 
         foreach ($safeIds->chunk(500) as $familyTreeIds) {
             $query = DB::table('users')
-                ->whereNull('legacy_family_tree_id')
+                ->whereNull($nitColumn)
                 ->whereIn('family_tree_id', $familyTreeIds);
 
             if (Schema::hasColumn('users', 'is_family_member')) {
@@ -59,7 +63,7 @@ return new class extends Migration
             }
 
             $updates = [
-                'legacy_family_tree_id' => DB::raw('family_tree_id'),
+                $nitColumn => DB::raw('family_tree_id'),
             ];
             if (Schema::hasColumn('users', 'verification_status')) {
                 $updates['verification_status'] = 'needs_review';

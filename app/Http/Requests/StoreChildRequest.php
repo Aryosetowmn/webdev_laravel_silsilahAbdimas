@@ -2,7 +2,6 @@
 
 namespace App\Http\Requests;
 
-use App\Enums\ParentChildRelationshipType;
 use App\Enums\PersonGender;
 use App\Models\User;
 use App\Services\FamilyAccessService;
@@ -27,17 +26,26 @@ class StoreChildRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        if (! $this->has('relationship_type') || $this->input('relationship_type') === null) {
-            $this->merge([
-                'relationship_type' => ParentChildRelationshipType::BIOLOGICAL->value,
-            ]);
+        $isBiological = $this->input('is_biological');
+        if ($isBiological === null && $this->has('isBiological')) {
+            $isBiological = $this->input('isBiological');
         }
+
+        if ($isBiological === null) {
+            $isBiological = true;
+        }
+
+        $this->merge([
+            'is_biological' => filter_var($isBiological, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? true,
+        ]);
     }
 
     public function rules(): array
     {
         return [
-            'relationship_type' => ['nullable', new Enum(ParentChildRelationshipType::class)],
+            'is_biological' => ['nullable', 'boolean'],
+            'isBiological' => ['nullable', 'boolean'],
+            'relationship_type' => ['missing'],
             'marriage_id' => [
                 'nullable',
                 'integer',
@@ -47,7 +55,7 @@ class StoreChildRequest extends FormRequest
             'address' => ['nullable', 'string', 'max:255'],
             'birth_year' => ['nullable', 'digits:4'],
             'nit' => ['nullable', 'string'],
-            'legacy_family_tree_id' => ['nullable', 'string'],
+            'nit' => ['nullable', 'string'],
             'family_tree_id' => ['missing'],
             'avatar' => ['missing'],
             'user_id' => ['missing'],

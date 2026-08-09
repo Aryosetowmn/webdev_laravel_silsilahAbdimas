@@ -12,11 +12,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Support\Facades\Storage;
-use Laravel\Sanctum\HasApiTokens;
 
 class User extends Authenticatable
 {
-    use HasApiTokens, HasFactory;
+    use HasFactory;
 
     protected $primaryKey = 'user_id';
 
@@ -26,7 +25,7 @@ class User extends Authenticatable
 
     protected $fillable = [
         'family_tree_id',
-        'legacy_family_tree_id',
+        'nit',
         'parent_id',
         'parent_marriage_id',
         'child_order',
@@ -37,10 +36,6 @@ class User extends Authenticatable
         'birth_year',
         'gender',
         'avatar',
-        'source_page',
-        'source_notes',
-        'source',
-        'verification_status',
     ];
 
     protected $casts = [
@@ -113,12 +108,6 @@ class User extends Authenticatable
         return $marriage->roleFor($this);
     }
 
-    public function nitAliases(): HasMany
-    {
-        return $this->hasMany(FamilyNitAlias::class, 'user_id', 'user_id')
-            ->orderBy('nit');
-    }
-
     public function parentChildRelation(): HasOne
     {
         return $this->hasOne(ParentChildRelation::class, 'child_id', 'user_id');
@@ -143,11 +132,9 @@ class User extends Authenticatable
         )
             ->withPivot([
                 'marriage_id',
-                'relationship_type',
+                'is_biological',
                 'lineage_order',
                 'child_order',
-                'source_page',
-                'verification_status',
             ])
             ->withTimestamps()
             ->orderByPivot('lineage_order');
