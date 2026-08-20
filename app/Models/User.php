@@ -57,7 +57,20 @@ class User extends Authenticatable
             return $this->avatar;
         }
 
-        return Storage::disk(config('family_tree.avatar.disk'))->url($this->avatar);
+        $url = Storage::disk(config('family_tree.avatar.disk'))->url($this->avatar);
+
+        if (app()->bound('request')) {
+            $request = request();
+            if ($request instanceof \Illuminate\Http\Request && $request->getHost() !== '') {
+                $storageUrl = config('filesystems.disks.'.config('family_tree.avatar.disk').'.url');
+                if (is_string($storageUrl) && preg_match('#^https?://localhost(:80)?(/.*)?$#i', $storageUrl, $matches)) {
+                    $basePath = $matches[2] ?? '/storage';
+                    return rtrim($request->getSchemeAndHttpHost(), '/').$basePath.'/'.ltrim($this->avatar, '/');
+                }
+            }
+        }
+
+        return $url;
     }
 
     public function parent(): BelongsTo

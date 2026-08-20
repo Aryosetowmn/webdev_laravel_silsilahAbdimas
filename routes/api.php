@@ -16,7 +16,7 @@ Route::middleware(['auth.jwt', 'core.family.member'])->group(function () {
 
     Route::middleware('abilities:profile:self')->group(function () {
         Route::get('/profile', [ProfileController::class, 'show']);
-        Route::patch('/profile', [ProfileController::class, 'update']);
+        Route::match(['patch', 'post'], '/profile', [ProfileController::class, 'update']);
     });
 
     Route::middleware('abilities:family:read')->group(function () {

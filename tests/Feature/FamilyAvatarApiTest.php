@@ -66,6 +66,29 @@ class FamilyAvatarApiTest extends TestCase
         $this->assertCount(1, Storage::disk('public')->allFiles('avatars'));
     }
 
+    public function test_authenticated_profile_accepts_direct_post_without_method_spoofing(): void
+    {
+        $member = $this->createPersonFixture([
+            'family_tree_id' => '1',
+            'nit' => 'NIT-SELF-AVATAR-DIRECT-POST',
+            'full_name' => 'ANGGOTA DIRECT POST',
+        ]);
+        $this->authenticateAs($member);
+
+        $response = $this->withHeader('Accept', 'application/json')
+            ->post('/api/profile', [
+                'avatar' => $this->fakeAvatar('profile.png', 1024),
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.user_id', $member->user_id);
+
+        $path = $response->json('data.avatar');
+        $this->assertIsString($path);
+        $this->assertStringStartsWith('avatars/', $path);
+        $response->assertJsonPath('data.avatar_url', $this->avatarUrl($path));
+        Storage::disk('public')->assertExists($path);
+    }
+
     public function test_authenticated_profile_rejects_oversized_and_unsupported_avatar_files(): void
     {
         $member = $this->createPersonFixture([
