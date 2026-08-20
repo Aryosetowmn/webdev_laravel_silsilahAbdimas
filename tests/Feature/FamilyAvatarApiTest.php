@@ -377,6 +377,28 @@ class FamilyAvatarApiTest extends TestCase
         Storage::disk('public')->assertMissing($spousePath);
     }
 
+    public function test_storage_route_serves_existing_public_storage_files_and_aborts_when_missing(): void
+    {
+        $testPath = storage_path('app/public/avatars');
+        if (! is_dir($testPath)) {
+            mkdir($testPath, 0755, true);
+        }
+        $file = $testPath.'/route-test.txt';
+        file_put_contents($file, 'avatar-test-content');
+
+        try {
+            $this->get('/storage/avatars/route-test.txt')
+                ->assertOk();
+
+            $this->get('/storage/avatars/non-existent-file-12345.jpg')
+                ->assertNotFound();
+        } finally {
+            if (file_exists($file)) {
+                unlink($file);
+            }
+        }
+    }
+
     private function fakeAvatar(string $name, int $kilobytes = 32): UploadedFile
     {
         return UploadedFile::fake()->image($name)->size($kilobytes);
