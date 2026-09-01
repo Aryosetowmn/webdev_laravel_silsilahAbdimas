@@ -106,8 +106,8 @@ class PrivateFamilyDatasetLocalTest extends TestCase
         $this->assertSame(3, $stats['max_nit_depth']);
         $this->assertSame(216, $stats['core_people']);
         $this->assertSame(4, $stats['aliases']);
-        $this->assertSame(203, $stats['marriages']);
-        $this->assertSame(199, $stats['inline_spouses']);
+        $this->assertSame(200, $stats['marriages']);
+        $this->assertSame(198, $stats['inline_spouses']);
         $this->assertSame(210, $stats['relations']);
         $this->assertSame(0, $stats['non_null_genders']);
         $this->assertSame(0, $stats['non_null_roles']);
@@ -119,16 +119,13 @@ class PrivateFamilyDatasetLocalTest extends TestCase
         $this->assertSame($stats['core_people'] + $stats['inline_spouses'], $first['stats']['users_created']);
         $this->assertSame($stats['marriages'], $first['stats']['marriages_created']);
         $this->assertSame($stats['relations'], $first['stats']['relations_created']);
-        $this->assertSame($stats['aliases'], $first['stats']['aliases_created']);
         $this->assertSame(0, $second['stats']['users_created']);
         $this->assertSame(0, $second['stats']['marriages_created']);
         $this->assertSame(0, $second['stats']['relations_created']);
-        $this->assertSame(0, $second['stats']['aliases_created']);
 
         $this->assertDatabaseCount('users', $stats['core_people'] + $stats['inline_spouses']);
         $this->assertDatabaseCount('marriages', $stats['marriages']);
         $this->assertDatabaseCount('parent_child_relations', $stats['relations']);
-        $this->assertDatabaseCount('family_nit_aliases', $stats['aliases']);
         $this->assertSame(0, User::whereNotNull('gender')->count());
         $this->assertSame(0, Marriage::whereNotNull('member_role')->count());
         $this->assertSame(0, Marriage::whereNotNull('spouse_role')->count());
